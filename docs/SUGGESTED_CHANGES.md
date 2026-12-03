@@ -23,23 +23,53 @@ Already done and removed from this list:
 
 ## Summary
 
-| #   | Suggestion                                                           | Kind       | Breaking          |
-| --- | -------------------------------------------------------------------- | ---------- | ----------------- |
-| 1   | Default check: compare encoded values, not `JSON.stringify`          | bug        | edge cases only   |
-| 2   | A `decode` which throws crashes the page                             | robustness | no                |
-| 3   | Duplicate url keys in one config are not detected                    | robustness | no                |
-| 4   | Same state can give two different urls (order of keys)               | behaviour  | url order changes |
-| 5   | Readable url: trailing `,` `:` can be cut off when the url is pasted | risk       | no                |
-| 6   | No way to add a history entry (always "replace")                     | feature    | no                |
-| 7   | The React hook works only with the query string of the address bar   | limitation | no                |
-| 8   | `null` means "reset", so a param can't hold `null`                   | limitation | no                |
-| 9   | Repeated keys (`?a=1&a=2`) are not supported                         | limitation | no                |
-| 10  | Names                                                                | cleanup    | yes (renames)     |
-| 11  | `toolsURLSearchParams.ts` is 119 lines for one used function         | cleanup    | no                |
-| 12  | Types for the `.js` files                                            | packaging  | no                |
-| 13  | Unit tests for the React hook                                        | tests      | no                |
+| #   | Suggestion                                                            | Kind        | Breaking          |
+| --- | --------------------------------------------------------------------- | ----------- | ----------------- |
+| 1   | Default check: compare encoded values, not `JSON.stringify`           | bug         | edge cases only   |
+| 2   | A `decode` which throws crashes the page                              | robustness  | no                |
+| 3   | Duplicate url keys in one config are not detected                     | robustness  | no                |
+| 4   | Same state can give two different urls (order of keys)                | behaviour   | url order changes |
+| 5   | Readable url: trailing `,` `:` can be cut off when the url is pasted  | risk        | no                |
+| 6   | No way to add a history entry (always "replace")                      | feature     | no                |
+| 7   | The React hook works only with the query string of the address bar    | limitation  | no                |
+| 8   | `null` means "reset", so a param can't hold `null`                    | limitation  | no                |
+| 9   | Repeated keys (`?a=1&a=2`) are not supported                          | limitation  | no                |
+| 10  | Names                                                                 | cleanup     | yes (renames)     |
+| 11  | `toolsURLSearchParams.ts` is 119 lines for one used function          | cleanup     | no                |
+| 12  | Types for the `.js` files                                             | packaging   | no                |
+| 13  | Unit tests for the React hook                                         | tests       | no                |
+| 14  | Safari: typed characters are lost after 100 url changes in 10 seconds | bug         | no                |
+| 15  | Reading the state does the full work on every render                  | performance | no                |
+| 16  | One store per instance of a component, and per render for object ctx  | robustness  | no                |
+| 17  | Small things: cache which never shrinks, read only types              | cleanup     | types only        |
 
-Recommended first batch: 1, 2, 3. They are small, not breaking and remove real traps.
+Recommended first batch: **14**, then 1, 2, 3. Number 14 loses user input in one browser; the other
+three are small, not breaking and remove real traps.
+
+## Second review, after the React redesign
+
+All 13 suggestions were checked again against the current code (`core/queryParams.ts`,
+`core/locationStore.ts`, `react/useQueryParams.ts`). **All 13 are still valid.** None was fixed or made
+obsolete by the redesign; what changed for some of them:
+
+| #   | Still valid | What the redesign changed for it                                                                                    |
+| --- | ----------- | ------------------------------------------------------------------------------------------------------------------- |
+| 1   | yes         | nothing, `isDefault` is unchanged                                                                                   |
+| 2   | yes         | **more important**: `decode` now runs while React reads the state, for every component using the config             |
+| 3   | yes         | nothing                                                                                                             |
+| 4   | yes         | nothing                                                                                                             |
+| 5   | yes         | nothing                                                                                                             |
+| 6   | yes         | **easier**: there is one place which writes the url now (`navigate` in the store)                                   |
+| 7   | yes         | it is a decision of the new design, written down as a limitation                                                    |
+| 8   | yes         | nothing                                                                                                             |
+| 9   | yes         | nothing                                                                                                             |
+| 10  | yes         | fewer names are left; one new: the file `useQueryParams.ts` exports a factory called `createUseQueryParams`         |
+| 11  | yes         | **more important**: the helper it is about now runs on every render of every component using the hook (see also 15) |
+| 12  | yes         | nothing                                                                                                             |
+| 13  | yes         | nothing                                                                                                             |
+
+The review of the refactored code found four more things, added as 14 to 17. Number 14 is not caused
+by the redesign (the old hooks wrote the url the same way), it was found by testing in a second browser engine.
 
 ---
 
@@ -91,8 +121,10 @@ decode: (v) => { if (!/^\d+$/.test(v)) throw new Error("bad"); return Number(v);
 qp.decode("n=abc")   ->  throws Error: bad
 ```
 
-The url is user input, and in React this throw happens during render. `SKILL.md` tells the author to
-never throw, but the library can simply guarantee it.
+The url is user input. Since the React redesign `decode` runs while React reads the state of the
+store, so the throw happens during render of every component which uses that config, again on every
+attempt (a failed decode is not cached). `SKILL.md` tells the author to never throw, but the library
+can simply guarantee it.
 
 ### Solution
 
@@ -409,3 +441,143 @@ through the Playwright tests of the demos.
 changes and does not when a foreign key changes; two instances with different indexes don't rerender
 each other; setters keep their identity between renders; server rendering (`renderToString`) gives the
 defaults. They run in `pnpm test`, so they are part of `xx test` and CI without changes to the workflow.
+
+---
+
+## 14. Safari: typed characters are lost after 100 url changes in 10 seconds
+
+Bug. Verified in WebKit (the engine of Safari). `core/locationStore.ts`, `navigate`.
+
+### Issue
+
+Safari refuses `history.replaceState` after 100 calls within 10 seconds and throws. The library calls
+it once for every change, so for every typed character. Measured by typing 260 characters fast into
+the text input of the demos:
+
+```
+                      typed    input shows    url has    error
+Chromium, both          260            260        260    none
+WebKit, native JS       260            260        100    SecurityError: Attempt to use history.replaceState() more than 100 times per 10 seconds
+WebKit, React           260            100        100    the same
+```
+
+- In the native JS page the field keeps the text (the browser owns it) but the url stops following.
+- In React the field is controlled by the url, so **every character after the 100th is lost**.
+
+Typing 8 characters per second for 15 seconds was fine (120 typed, 120 kept): the limit is 10 changes
+per second sustained. It is reached by holding a key down (key repeat is about 30 per second, so after
+3 seconds), by a fast typist in a burst, and by code which calls `setParam` in a loop or from a
+`mousemove` / slider / scroll handler.
+
+### Solution
+
+Never let the write throw, and never let the state fall behind what the user did. In `locationStore.ts`:
+
+- Keep the query string which **should** be in the url in a module variable, `pending: string | null`.
+- `currentSearch()` returns `pending ?? window.location.search`. Everything already reads through it.
+- `navigate()` tries `history.replaceState` inside `try / catch`. On success `pending = null`. On a
+  refusal it keeps the value in `pending` and schedules a retry (`setTimeout`, about 300 ms, repeated
+  until it succeeds). In both cases it notifies, so stores and components update immediately.
+- When the url is changed by something else (back / forward, a router), drop `pending`.
+- Export `getSearch()` (the same function) and use it in `useLocationSearch()` instead of reading
+  `window.location.search`, so a link built from it carries the pending value too.
+
+The url is then written through as today and only lags, by a fraction of a second, when the browser
+refuses. Add a unit test with a fake `history` which throws after N calls, and run the Playwright
+suite on WebKit too (one more project in `playwright.config.ts`; the browser is already installed by
+`playwright install webkit`).
+
+---
+
+## 15. Reading the state does the full work on every render
+
+Performance. From reading. `core/locationStore.ts`, `getParams`.
+
+### Issue
+
+React asks the store for the current state (`getParams`) on every render of a component which uses
+the hook, and again after every url change, for every mounted component. Each call builds the list of
+governed keys, copies them into a new `URLSearchParams` through `mergeURLSearchParams` (several
+allocations and a sort) and serialises it, only to find out that nothing changed. With a list of 100
+repeated components, one keystroke does that 100 times or more. Not noticeable in the demos; it grows
+with the number of components.
+
+### Solution
+
+Remember the query string the last answer was computed from and return the previous answer when it
+is the same string:
+
+```ts
+let seen: string | null = null;
+
+function getParams(): C {
+  const search = currentSearch();
+  if (search === seen && snapshot) return snapshot.params; // one string comparison
+  seen = search;
+  ...today's code...
+}
+```
+
+Do the same in the listener inside `subscribe`. Together with suggestion 11 (a five line `separate`
+instead of `mergeURLSearchParams`) the remaining work per url change is small.
+
+---
+
+## 16. One store per instance of a component, and per render for object ctx
+
+Robustness. From reading. `react/useQueryParams.ts`, `useMemo(() => createLocationStore(loose, ctx), [ctx])`.
+
+### Issue
+
+- Every component instance creates its own store, also when several components use the same hook with
+  the same index. Each has its own listener on the url and its own `params` object, so two components
+  showing the same state get two different (equal) objects.
+- The store is recreated when `ctx` is a different value. For a string or a number that is right. For
+  an object written inline (`useQueryParams({ id })`) it is a new object on every render: a new store
+  and a new subscription on every render. `SKILL.md` says "string or number", the types allow anything.
+
+### Solution
+
+Keep the stores in the factory, one per set of url keys, and reuse them:
+
+```ts
+const stores = new Map<string, LocationStore<C>>();
+
+function storeFor(ctx: unknown) {
+  const id = loose.urlKeys(ctx).join("&"); // what the store governs - the same for equal ctx values
+  let store = stores.get(id);
+  if (!store) {
+    store = createLocationStore(loose, ctx);
+    stores.set(id, store);
+  }
+  return store;
+}
+
+const store = storeFor(ctx); // instead of useMemo
+```
+
+Equal indexes, also equal objects, then share one store, one listener and one `params` object. Stores
+are cheap and listen only while something is subscribed, so keeping them in the map costs little;
+`remove()` can delete the entry.
+
+---
+
+## 17. Small things: cache which never shrinks, read only types
+
+Cleanup. From reading. `core/queryParams.ts`.
+
+### Issue
+
+- The cache of decoded values (`decoded` in `createQueryParams`) gets one entry per url key and never
+  removes any. A page which keeps creating instances with new indexes (`t-1` ... `t-5000`) keeps all of them.
+- Decoded values are now shared: the same array is returned to every reader until the url changes.
+  Modifying it in place (`params.tags.push("x")`) changes it for everybody and is not written to the
+  url. `SKILL.md` says "do not", TypeScript does not.
+
+### Solution
+
+- In `remove(search, ctx)` also delete the cache entries of `urlKeys(ctx)`.
+- Return `Readonly` types where the values come out: `decode(): Readonly<C>` in the core,
+  `getParams(): Readonly<C>` in the store, `params: Readonly<C>` in the hook, and for arrays inside
+  `C` use a mapped type which turns `T[]` into `readonly T[]`. `params.tags.push(...)` then does not
+  compile. `setParam` keeps accepting normal arrays. Add the cases to `tests/types.ts`.

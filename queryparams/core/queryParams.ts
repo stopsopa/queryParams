@@ -2,7 +2,7 @@ import { mergeURLSearchParams } from "./toolsURLSearchParams.ts";
 
 /**
  * Framework-free core of the library: typed values stored in the URL query string.
- * No React, no DOM - only URLSearchParams. Everything here is a pure function.
+ * No React, no DOM - only URLSearchParams. Nothing here reads or writes the url of the page.
  *
  * const qp = createQueryParams(
  *   {
@@ -24,7 +24,7 @@ import { mergeURLSearchParams } from "./toolsURLSearchParams.ts";
 // ─── Types ───────────────────────────────────────────────────────────────────
 
 /**
- * Definition of one param. The same shape in every flavour (core, locationStore, both React hooks),
+ * Definition of one param. The same shape in every flavour (core, locationStore, the React hook),
  * so one config object can be used with any of them.
  *
  * The type of the param is taken from "default" only - arguments of encode / decode don't have
