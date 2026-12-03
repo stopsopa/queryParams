@@ -6,6 +6,30 @@ Library for storing structured, typed data in the url query string.
 - The library: [`queryparams/`](queryparams) - how to use it: [`queryparams/SKILL.md`](queryparams/SKILL.md)
 - Design of this repository: [`PLAN.md`](PLAN.md)
 
+## Install as a skill
+
+The library is distributed as a skill for AI agents ([`queryparams/`](queryparams): `SKILL.md` + the library files).
+
+Locally, only for the current project (run in the root of that project):
+
+```sh
+npx skills add stopsopa/queryParams -a claude-code universal -y
+```
+
+Globally, for all projects of the current user:
+
+```sh
+npx skills add stopsopa/queryParams -a claude-code universal -y -g
+```
+
+- `-a claude-code universal`: agents to install for (Claude Code and the universal `.agents/skills` location)
+- `-y`: no questions
+- `-g`: global (home directory) instead of the current project
+
+Then ask the agent to keep some state in the url: it copies the files it needs from the skill into the project.
+
+## Flavours
+
 Two flavours, the same behaviour and the same url format:
 
 |            | files                                   | how it is loaded                                             |
