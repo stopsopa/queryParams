@@ -11,7 +11,11 @@ import "./scripts/env.ts"; // loads .env to process.env
  * Vanilla demos (demo/vanilla) and the library (queryparams/) are NOT processed by Vite build:
  * scripts/assemble.ts copies them to dist/ as they are. See PLAN.md.
  */
-const reactPages = ["demo/react/url-serialiser.html", "demo/react/url-serialiser-mod.html"];
+const reactPages = [
+  "demo/react/url-serialiser.html",
+  "demo/react/url-serialiser-mod.html",
+  "demo/react/lz-string.html",
+];
 
 export default defineConfig({
   base: "./",

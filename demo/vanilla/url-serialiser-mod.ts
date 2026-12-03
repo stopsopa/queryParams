@@ -87,7 +87,7 @@ function createItem(i: number) {
   const multi = Array.from(element.querySelectorAll<HTMLInputElement>("input[data-multi]"));
   const checkboxA = element.querySelector<HTMLInputElement>('[data-testid="checkboxA"]')!;
   const checkboxB = element.querySelector<HTMLInputElement>('[data-testid="checkboxB"]')!;
-  const dump = element.querySelector<HTMLElement>('[data-testid="dump"]')!;
+  const dump = element.querySelector<HTMLElement & { value: string }>('[data-testid="dump"]')!; // read only <ace-editor>
 
   // store governs only t-i, r-i, m-i, c1-i, c2-i - subscribe() fires only when one of them changes
   const store = createLocationStore(qp, i);
@@ -105,7 +105,7 @@ function createItem(i: number) {
     checkboxA.checked = params.checkboxA;
     checkboxB.checked = params.checkboxB;
 
-    dump.textContent = JSON.stringify({ params, path: store.getSearchParams().toString() }, null, 2);
+    dump.value = JSON.stringify({ params, path: store.getSearchParams().toString() }, null, 2);
   }
 
   store.subscribe(render);

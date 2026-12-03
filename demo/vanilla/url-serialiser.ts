@@ -65,7 +65,7 @@ const radios = Array.from(document.querySelectorAll<HTMLInputElement>('input[nam
 const multi = Array.from(document.querySelectorAll<HTMLInputElement>("input[data-multi]"));
 const checkboxA = document.querySelector<HTMLInputElement>('[data-testid="checkboxA"]')!;
 const checkboxB = document.querySelector<HTMLInputElement>('[data-testid="checkboxB"]')!;
-const dump = document.querySelector<HTMLElement>('[data-testid="dump"]')!;
+const dump = document.querySelector<HTMLElement & { value: string }>('[data-testid="dump"]')!; // read only <ace-editor>
 const otherFlavour = document.querySelector<HTMLAnchorElement>('[data-testid="other-flavour"]')!;
 
 document.querySelector<HTMLAnchorElement>('[data-testid="source"]')!.href = gitHubSourceUrl(
@@ -84,7 +84,7 @@ function render() {
   checkboxA.checked = params.checkboxA;
   checkboxB.checked = params.checkboxB;
 
-  dump.textContent = JSON.stringify({ params, diff: store.getDiff() }, null, 2);
+  dump.value = JSON.stringify({ params, diff: store.getDiff() }, null, 2);
   otherFlavour.href = `../react/url-serialiser.html${window.location.search}`;
 }
 

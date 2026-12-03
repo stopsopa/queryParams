@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 
-import { flavours, other, expectQuery, expectDump } from "./lib.ts";
+import { flavours, other, expectQuery, expectDump, editorValue } from "./lib.ts";
 
 const defaults = { text: "", radio: "option1", multiSelect: [], checkboxA: false, checkboxB: true };
 
@@ -168,7 +168,7 @@ for (const flavour of flavours) {
       const item = page.getByTestId("item");
       await item.getByTestId("reconfigure").click();
       await expect(item.getByTestId("text")).toHaveValue("reconfigured");
-      const dump = await item.getByTestId("dump").textContent();
+      const dump = await editorValue(item.getByTestId("dump"));
 
       await page.getByTestId("other-flavour").click();
       await expect(page).toHaveURL(new RegExp(`/demo/${other(flavour)}/url-serialiser\\.html\\?`));

@@ -17,7 +17,16 @@ export async function expectQuery(page: Page, expected: Record<string, string>) 
   await expect.poll(() => query(page)).toEqual(expected);
 }
 
-/** content of the <pre data-testid="dump"> of given item parsed as json */
+/**
+ * Content of an <ace-editor> (web component). Its .value is undefined until the script of
+ * the component has run - then it is "" and the caller polls / waits for the real content.
+ */
+export async function editorValue(editor: Locator): Promise<string> {
+  await editor.waitFor({ state: "attached" });
+  return editor.evaluate((element) => (element as HTMLElement & { value?: string }).value ?? "");
+}
+
+/** content of the <ace-editor data-testid="dump"> of given item parsed as json */
 export async function expectDump(item: Locator, expected: unknown) {
-  await expect.poll(async () => JSON.parse((await item.getByTestId("dump").textContent()) || "null")).toEqual(expected);
+  await expect.poll(async () => JSON.parse((await editorValue(item.getByTestId("dump"))) || "null")).toEqual(expected);
 }

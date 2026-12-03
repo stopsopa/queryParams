@@ -194,6 +194,52 @@ EEE
 `,
       description: `everything CI runs: transpile check, lint, unit tests, build, playwright  (extra arguments go to playwright)`,
     },
+    [`type`]: {
+      command: `
+set -e
+${env}
+
+# generated files needed by the typecheck (demo/vanilla/env.d.ts)
+node scripts/preprocess.ts > /dev/null
+
+# tsconfig.json -> tsconfig.app.json  (browser code: queryparams/, demo/)
+#               -> tsconfig.node.json (node code: scripts/, tests/, e2e/, *.config.ts)
+./node_modules/.bin/tsc -b "\${@}"
+
+cat <<EEE
+
+  ${GREEN}🎉 All valid!${RESET}
+
+EEE
+`,
+      description: `typecheck entire TypeScript codebase: library, demos, scripts, tests, e2e, configs  (extra arguments go to tsc -b)`,
+    },
+    [`precompute url`]: {
+      command: `
+set -e
+${env}
+
+if [ -t 0 ]; then
+  cat <<EEE
+
+  Prints url of the LZ-String demo for code given on stdin, to put it in href of an example button:
+
+    cat demo/snippets/fibonacci.python.txt | xx "<% name %>" --lang python
+    cat demo/snippets/fibonacci.python.txt | xx "<% name %>" --lang python --url http://localhost:\${DEV_PORT}/demo/vanilla/lz-string.html
+
+  Urls of the two example buttons of the demo right now:
+
+EEE
+  for LANGUAGE in typescript python; do
+    printf '%s:\n%s\n\n' "\${LANGUAGE}" "\$(node scripts/precomputeUrl.ts --lang "\${LANGUAGE}" < "demo/snippets/fibonacci.\${LANGUAGE}.txt")"
+  done
+  exit 0
+fi
+
+node scripts/precomputeUrl.ts "\${@}"
+`,
+      description: `url of the LZ-String demo for code from stdin: cat file | xx "<% name %>" --lang python [--url <page>]. Without stdin: help + urls of the example buttons`,
+    },
     [`style:check`]: {
       command: `
 set -e

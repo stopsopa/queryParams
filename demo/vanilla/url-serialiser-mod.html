@@ -7,6 +7,12 @@
     <title>UrlSerialiser Mod Demo (native JS)</title>
     <link rel="stylesheet" href="../../gcp-css.css" />
     <link rel="stylesheet" href="../demo.css" />
+    <!-- <ace-editor> web component, Ace itself is loaded by it from data-main-ace -->
+    <script
+      type="module"
+      src="https://stopsopa.github.io/ace-editor-webcomponent/ace-web-component.js"
+      data-main-ace="https://cdnjs.cloudflare.com/ajax/libs/ace/1.43.3/ace.min.js"
+    ></script>
   </head>
   <body>
     <!--
@@ -93,7 +99,7 @@
           </div>
         </form>
 
-        <pre class="qp-dump" data-testid="dump"></pre>
+        <ace-editor class="qp-dump" lang="json" readonly data-testid="dump"></ace-editor>
       </div>
     </template>
 

@@ -37,15 +37,10 @@ body {
   flex: 1;
   max-width: 400px;
 }
+/* read only <ace-editor lang="json"> with the dump of the state */
 .qp-dump {
   flex: 1;
-  margin: 0;
-  padding: 20px;
-  background: #f5f5f5;
-  border-radius: 8px;
-  white-space: pre-wrap;
-  font-size: 13px;
-  line-height: 19px;
+  min-width: 0;
 }
 .qp-toolbar {
   display: flex;
@@ -64,10 +59,10 @@ body {
   text-align: left;
   padding: 8px 16px 8px 0;
 }
-/* current url of the page at the very top: full width, one line, copy button on the right */
+/* current url of the page at the very top: full width, wrapping, copy button on the right */
 .qp-url {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
   margin: -20px -20px 20px -20px;
   padding: 8px 20px;
@@ -78,11 +73,23 @@ body {
   flex: 1;
   min-width: 0;
   margin: 0;
-  white-space: pre;
-  overflow-x: auto;
+  /* long url wraps (anywhere, it has no spaces) instead of introducing a scrollbar */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   font-size: 13px;
   line-height: 19px;
 }
 .qp-url button {
   flex: none;
+}
+/* LZ-String demo: language select next to the numbers, editor below */
+.qp-lz {
+  display: flex;
+  gap: 40px;
+  align-items: flex-start;
+  margin-bottom: 20px;
+}
+.qp-lz .input-wrapper {
+  flex: 1;
+  max-width: 400px;
 }

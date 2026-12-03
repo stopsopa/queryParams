@@ -176,6 +176,7 @@ opens in the matching native JS demo with the same state and the other way round
     assemble.ts                     copies non-Vite files to dist/, section 6.3
     env.ts                          loads .env for node scripts and configs, section 6.5
     preprocess.ts                   env vars for the browser (envprocessor), section 6.5
+    precomputeUrl.ts                url of the LZ-String demo for code from stdin, section 7
   .env                              all env vars with description, committed (no secrets)
   .github/workflows/tests.yml, pages.yml
   xx.ts                             menu of project commands: server, build, prod, test (section 6.4)
@@ -293,6 +294,19 @@ other flavour of the same demo carrying the current query string, and `source`.
   (`t-1`, `r-1`, `m-1`, `c1-1`, `c2-1`), "Add component", "Delete #i", "Reconfigure #i",
   dump of `params` and the instance's own query slice.
   React: `modURLSearchParams` with `React.memo` children. Native JS: one `createLocationStore(qp, i)` per instance.
+
+- **LZ-String Demo** (`demo/*/lz-string.html`): a lot of data in one param. Code editor
+  (`<ace-editor>` web component) whose content is stored in the url compressed with
+  [lz-string](https://www.npmjs.com/package/lz-string) (`?c=...`), next to a plain readable param for the
+  language of the editor (`?l=python`), and numbers comparing the compressed and not compressed length.
+  - Config shared by both flavours and by node: `demo/vanilla/lzConfig.ts` (the lz-string library is passed
+    in as an argument: React bundles it from `node_modules`, the native JS page loads it from a cdn as a global).
+  - Presets: `reset`, `fibonacci in TypeScript`, `fibonacci in Python`. Their `href` is precomputed from
+    `demo/snippets/fibonacci.*.txt` with `scripts/precomputeUrl.ts` (code on stdin, `--lang`, optional `--url`;
+    also `xx "precompute url"`). A Playwright test fails when the hrefs and the snippets drift apart.
+
+All dumps of the state in the demos are read only `<ace-editor lang="json">` (web component from a cdn,
+loaded in the `<head>` of every demo page); only the url bar at the top is a `<pre>` (it wraps long urls, no scrollbar).
 
 Both flavours of a demo have the same markup, the same `data-testid`s and the same URL format.
 

@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="../../favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>LZ-String Demo (native JS)</title>
+    <link rel="stylesheet" href="../../gcp-css.css" />
+    <link rel="stylesheet" href="../demo.css" />
+    <!-- <ace-editor> web component, Ace itself is loaded by it from data-main-ace -->
+    <script
+      type="module"
+      src="https://stopsopa.github.io/ace-editor-webcomponent/ace-web-component.js"
+      data-main-ace="https://cdnjs.cloudflare.com/ajax/libs/ace/1.43.3/ace.min.js"
+    ></script>
+    <!-- lz-string from cdn: window.LZString (React flavour of this demo imports it from node_modules) -->
+    <script src="https://cdn.jsdelivr.net/npm/lz-string@1.5.0/libs/lz-string.min.js"></script>
+  </head>
+  <body>
+    <!--
+      No bundler, no framework: lz-string.js is lz-string.ts transpiled by esbuild (pnpm transpile)
+      and it imports the library from ../../queryparams/core/*.js as native ES modules.
+    -->
+    <div class="qp-url gcp-css">
+      <pre data-testid="url"></pre>
+      <button type="button" class="secondary" data-testid="copy">copy</button>
+    </div>
+    <nav class="qp-nav">
+      <h1>LZ-String Demo</h1>
+      <span class="qp-flavour">native JS</span>
+      <!--
+        three presets (primary buttons): no query at all and two snippets. href of the snippets is precomputed:
+          cat demo/snippets/fibonacci.typescript.txt | node scripts/precomputeUrl.ts
+          cat demo/snippets/fibonacci.python.txt | node scripts/precomputeUrl.ts --lang python
+        (e2e/lz-string.e2e.ts fails when they don't match the snippets any more)
+      -->
+      <a href="./lz-string.html" class="gcp-css" data-testid="off">reset</a>
+      <a
+        href="?c=GYVwdgxgLglg9mABMGAjBBDCEYAowBciYIAtqgKYBOAlESedYgN4BQiiMwi%2BiAPIgBMNFuw6IqFKCCpIwAbjEBfVmMnTZyNJmx4kAWkQBGEQGot6MFhy9DwxStbA4VHgBspnRAF5EABnkvPl8jAK9TEJE2DggEAGc4DwA6NzgAc1wAAxRLazwAEmYYJRFfQpydGxgaJUyaB1UAekbEAAk4AHdEKDgJcE4oAlZm4ZaOOIwANwpugAsYOMRYgBMZjEWKq10kqDjR0fEwOFWhQSSjAA5EF2IKDqYqcEWAFQBPAAcKAGUIKhh3qCIZYwSTQNyvIYjZriDhHE6bPI7PZQsbXNyrVxwiiQxoHGFgd4AD26cWJCO2u320IAooTPtAKMtEG51oC3DAwDM4NwoLMuSAoO8BTi8RZKnhQqVEABWaWsIA"
+        class="gcp-css"
+        data-testid="example-typescript"
+        >fibonacci in TypeScript</a
+      >
+      <a
+        href="?l=python&c=CYUwZgBGCWBGD2A7AhgY1dAFIgXBaiALgJQQC0AfPkTgFAQP6SIQA8EATHYzxAE4hCAVz4tEteowHDRUOEjQZs5CAEZSAajkIU6LCzKdiE2mHh981fskQBzEJlXrujAA58ChTGABEMHYpYAN7QAL6kALwQQf4KepjQxKE%2BxrQAxBAAEvAA7hCE8PxCLNCEdGnpjADOyABuIPkAFtBVEKjwoBDIrbG6GAB0rgCe6ZU8w4SNSADM2nEDw6MZAKIAHq4gqIQgwBAANt2E%2BwQN8JCTp0KErlflY3N9WKoADJEQAKzvtEA"
+        class="gcp-css"
+        data-testid="example-python"
+        >fibonacci in Python</a
+      >
+      <a href="../../" class="gcp-css secondary">up ..</a>
+      <a href="../react/lz-string.html" class="gcp-css secondary" data-testid="other-flavour">the same in React</a>
+      <a class="gcp-css secondary" target="_blank" data-testid="source">source</a>
+    </nav>
+
+    <div class="qp-lz">
+      <div class="gcp-css input-wrapper">
+        <select id="lang" data-testid="lang">
+          <option value=""></option>
+          <option value="typescript">typescript</option>
+          <option value="javascript">javascript</option>
+          <option value="python">python</option>
+          <option value="json">json</option>
+          <option value="html">html</option>
+          <option value="css">css</option>
+          <option value="sh">sh</option>
+          <option value="markdown">markdown</option>
+        </select>
+        <label for="lang">Language</label>
+        <div class="helper-text">
+          readable param in the url: ?l=python (typescript is the default, so it is not in the url)
+        </div>
+      </div>
+
+      <ace-editor class="qp-dump" lang="json" readonly data-testid="stats"></ace-editor>
+    </div>
+
+    <!-- content of the editor is stored in the url compressed with lz-string: ?c=... -->
+    <ace-editor id="code" lang="typescript" min-height-lines="12"></ace-editor>
+
+    <!-- window.process.env generated from .env by scripts/preprocess.ts - has to be before the code of the page -->
+    <script src="../../preprocessed.js"></script>
+    <script type="module" src="./urlBar.js"></script>
+    <script type="module" src="./lz-string.js"></script>
+  </body>
+</html>

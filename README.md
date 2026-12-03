@@ -51,6 +51,8 @@ Through the [xx](https://github.com/stopsopa/xx) menu (`xx.ts`):
 xx dev            # vite dev mode + transpile watch         http://localhost:5173/   (ports: .env)
 xx build          # build entire site to dist/
 xx prod           # build + plain static server of dist/    http://localhost:4174/queryParams/  (like GitHub Pages)
+xx "precompute url"   # url of the LZ-String demo for code from stdin (href of its example buttons)
+xx type           # typecheck entire TypeScript codebase
 xx test           # everything CI runs: transpile check, lint, unit tests, build, playwright
 ```
 

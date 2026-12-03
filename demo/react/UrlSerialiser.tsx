@@ -215,9 +215,13 @@ export default function UrlSerialiser() {
           </div>
         </form>
 
-        <pre className="qp-dump" data-testid="dump">
-          {JSON.stringify({ params, diff }, null, 2)}
-        </pre>
+        <ace-editor
+          class="qp-dump"
+          lang="json"
+          readonly=""
+          data-testid="dump"
+          value={JSON.stringify({ params, diff }, null, 2)}
+        ></ace-editor>
       </div>
     </div>
   );

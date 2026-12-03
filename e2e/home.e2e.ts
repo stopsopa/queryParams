@@ -5,6 +5,8 @@ const links = {
   "vanilla-url-serialiser": "UrlSerialiser Demo",
   "react-url-serialiser-mod": "UrlSerialiser Mod Demo",
   "vanilla-url-serialiser-mod": "UrlSerialiser Mod Demo",
+  "react-lz-string": "LZ-String Demo",
+  "vanilla-lz-string": "LZ-String Demo",
 };
 
 for (const [testid, title] of Object.entries(links)) {

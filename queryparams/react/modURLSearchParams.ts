@@ -89,7 +89,7 @@ export default function modURLSearchParams<C extends Record<string, unknown>, Ct
 
     // ── setParam: update a single key ────────────────────────────────────────
     const setParam = useCallback(
-      <K extends keyof C>(key: K, value: C[K]) => setParams({ [key]: value } as unknown as ParamUpdates<C>),
+      <K extends keyof C>(key: K, value: C[K] | null) => setParams({ [key]: value } as unknown as ParamUpdates<C>),
       [setParams],
     );
 

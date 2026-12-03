@@ -348,9 +348,13 @@ const ChildComponent = React.memo(function ChildComponent({
         </div>
       </form>
 
-      <pre className="qp-dump" data-testid="dump">
-        {JSON.stringify({ params, path: updatedURLSearchParams.toString() }, null, 2)}
-      </pre>
+      <ace-editor
+        class="qp-dump"
+        lang="json"
+        readonly=""
+        data-testid="dump"
+        value={JSON.stringify({ params, path: updatedURLSearchParams.toString() }, null, 2)}
+      ></ace-editor>
     </div>
   );
 });
