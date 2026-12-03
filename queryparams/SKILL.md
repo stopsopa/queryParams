@@ -97,6 +97,57 @@ Recommendations for the config:
   (nested objects, values which may contain a comma): it works, but the url is ugly.
 - **Validate in `decode`**: accept only known options, fall back to the default. The url is user input.
 
+### A lot of data in one field: compress it with lz-string
+
+When a single field has no good short representation and there is a lot of it (a big object, a long
+list of objects, a longer text), compress that one field with
+[lz-string](https://www.npmjs.com/package/lz-string). Only that field: keep simple fields readable
+as above. The value is not human readable any more, but the url is much shorter.
+
+```ts
+import LZString from "lz-string";
+
+type Filters = { tags: string[]; ranges: { from: number; to: number }[]; note: string };
+
+const emptyFilters: Filters = { tags: [], ranges: [], note: "" };
+
+const config = {
+  filters: {
+    default: emptyFilters,
+    getParam: "f",
+    // JSON -> compressed string made of characters safe for the url
+    encode: (value: Filters) => LZString.compressToEncodedURIComponent(JSON.stringify(value)),
+    decode: (value: string): Filters => {
+      try {
+        // gives null / "" for a damaged value, JSON.parse throws then
+        return JSON.parse(LZString.decompressFromEncodedURIComponent(value));
+      } catch {
+        return emptyFilters;
+      }
+    },
+  },
+};
+```
+
+Getting the library:
+
+- project with a bundler: install it locally, `pnpm add lz-string` (or `npm install lz-string`),
+  and `import LZString from "lz-string"` as above;
+- plain html page without a build step: load it from a cdn, as a module or as a global:
+
+  ```html
+  <script type="module">
+    import LZString from "https://esm.sh/lz-string@1.5.0";
+  </script>
+
+  <!-- or: window.LZString -->
+  <script src="https://cdn.jsdelivr.net/npm/lz-string@1.5.0/libs/lz-string.min.js"></script>
+  ```
+
+Use exactly this pair of functions (`compressToEncodedURIComponent` /
+`decompressFromEncodedURIComponent`), the other ones of lz-string produce characters which are not
+safe in a url. Don't compress short values: the result can be longer than the original.
+
 Behaviour you can rely on:
 
 - **Default is not written to the url.** Setting a value equal to its `default` (compared with
