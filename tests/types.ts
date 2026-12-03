@@ -17,7 +17,13 @@ const config = {
 };
 void config;
 
-type Expected = { text: string; page: number; tags: string[]; open: boolean };
+// values which come out of the library are read only (ReadonlyValues)
+type Expected = {
+  readonly text: string;
+  readonly page: number;
+  readonly tags: readonly string[];
+  readonly open: boolean;
+};
 
 // ─── types come from "default" only, also when decode returns any (JSON.parse) ─────────────────
 
@@ -92,8 +98,12 @@ const plain = createUseQueryParams({
 
 export function usePlain() {
   const { params, diff, searchParams, setParam, setParams, remove } = plain.useQueryParams();
-  assertType<Equal<typeof params, { text: string; tags: string[]; open: boolean }>>();
-  assertType<Equal<typeof diff, { text?: string; tags?: string[]; open?: boolean }>>();
+  assertType<
+    Equal<typeof params, { readonly text: string; readonly tags: readonly string[]; readonly open: boolean }>
+  >();
+  assertType<
+    Equal<typeof diff, { readonly text?: string; readonly tags?: readonly string[]; readonly open?: boolean }>
+  >();
   void [params, diff];
   searchParams.get("t");
   setParam("text", "a");
@@ -108,7 +118,53 @@ export function usePlain() {
   plain.useQueryParams(1);
   // pure functions for the same config
   plain.qp.apply("", { text: "a" });
+
+  // ─── decoded values are shared, so they are read only ───
+  params.tags.includes("a");
+  // @ts-expect-error changing the array in place would not be written to the url
+  params.tags.push("x");
+  // @ts-expect-error the same for a property
+  params.text = "x";
+  // the way to change: a new value. A value taken from params can be given back as it is
+  setParam("tags", [...params.tags, "x"]);
+  setParam("tags", params.tags);
+  setParams({ tags: params.tags.filter((tag) => tag !== "a") });
+  plain.qp.apply("", { tags: params.tags });
 }
+
+// read only all the way down: objects in arrays, Map, Set. Date stays a Date
+const nested = createQueryParams({
+  list: {
+    default: [] as { id: number; names: string[] }[],
+    encode: (value) => JSON.stringify(value),
+    decode: (value) => JSON.parse(value),
+  },
+  set: {
+    default: new Set<string>(),
+    encode: (value) => [...value].join(","),
+    decode: (value) => new Set(value.split(",")),
+  },
+  map: { default: new Map<string, number[]>(), encode: () => "", decode: () => new Map() },
+  date: { default: new Date(0), encode: (value) => value.toISOString(), decode: (value) => new Date(value) },
+});
+
+const nestedValues = nested.decode("");
+nestedValues.list[0]?.names.includes("a");
+nestedValues.set.has("a");
+nestedValues.date.getTime();
+// @ts-expect-error read only
+nestedValues.list.push({ id: 1, names: [] });
+// @ts-expect-error read only
+nestedValues.list[0].id = 2;
+// @ts-expect-error read only
+nestedValues.list[0].names.push("a");
+// @ts-expect-error read only
+nestedValues.set.add("a");
+// @ts-expect-error read only
+nestedValues.map.get("a")?.push(1);
+// @ts-expect-error read only
+nestedValues.map.set("a", []);
+nested.apply("", { list: nestedValues.list, set: nestedValues.set, map: nestedValues.map, date: nestedValues.date });
 
 const repeated = createUseQueryParams(
   { text: { default: "", getParam: "t", encode: (value) => value, decode: (value) => value } },

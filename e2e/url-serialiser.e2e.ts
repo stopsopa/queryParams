@@ -138,6 +138,40 @@ for (const flavour of flavours) {
       await expectQuery(page, { t: "abc", r: "option2", foreign: "stays", c1: "true" });
     });
 
+    test("one state = one url: keys are in the order of the config, not in the order of clicking", async ({ page }) => {
+      await page.goto(`${url}?foreign=stays`);
+      const item = page.getByTestId("item");
+      await item.getByTestId("checkboxA").check();
+      await item.getByTestId("multi-item2").check();
+      await item.getByTestId("radio-option3").check();
+      await item.getByTestId("text").fill("abc");
+      await expect.poll(() => new URL(page.url()).search).toBe("?foreign=stays&t=abc&r=option3&m=item2&c1=true");
+    });
+
+    test('back button: radio (history: "push") is undone step by step, typing is not', async ({ page }) => {
+      await page.goto(url);
+      const item = page.getByTestId("item");
+
+      await item.getByTestId("text").fill("abc"); // replaces the entry
+      await item.getByTestId("radio-option2").check(); // new entry
+      await item.getByTestId("text").fill("abcdef"); // replaces the entry
+      await item.getByTestId("radio-option3").check(); // new entry
+      await expectQuery(page, { t: "abcdef", r: "option3" });
+
+      await page.goBack();
+      await expectQuery(page, { t: "abcdef", r: "option2" });
+      await expect(item.getByTestId("radio-option2")).toBeChecked();
+      await expect(item.getByTestId("text")).toHaveValue("abcdef");
+
+      await page.goBack();
+      await expectQuery(page, { t: "abc" });
+      await expect(item.getByTestId("radio-option1")).toBeChecked();
+      await expect(item.getByTestId("text")).toHaveValue("abc");
+
+      await page.goForward();
+      await expect(item.getByTestId("radio-option2")).toBeChecked();
+    });
+
     test("state survives reload", async ({ page }) => {
       await page.goto(url);
       const item = page.getByTestId("item");

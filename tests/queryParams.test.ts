@@ -94,11 +94,174 @@ describe("readable toString() of everything the library returns", () => {
   });
 });
 
+describe("decode keeps the identity of values while the raw string is the same", () => {
+  const qp = createQueryParams(config, (key, i: number) => `${key}-${i}`);
+
+  it("the same array until its key changes, a new one after remove()", () => {
+    const first = qp.decode('m-1=["a"]&x=1', 1).list;
+    assert.strictEqual(qp.decode('m-1=["a"]&x=2&t-1=abc', 1).list, first, "other keys changed");
+    assert.notStrictEqual(qp.decode('m-1=["b"]', 1).list, first, "own key changed");
+
+    const again = qp.decode('m-1=["a"]', 1).list;
+    assert.strictEqual(qp.decode('m-1=["a"]', 1).list, again);
+    // remove() forgets the decoded values of that instance (the cache does not grow forever)
+    qp.remove('m-1=["a"]', 1);
+    assert.notStrictEqual(qp.decode('m-1=["a"]', 1).list, again);
+    assert.deepStrictEqual(qp.decode('m-1=["a"]', 1).list, ["a"]);
+  });
+});
+
+describe("one state = one url: governed keys are written in the order of the config", () => {
+  const def = { default: "", encode: (v: string) => v, decode: (v: string) => v };
+  const order = { text: { ...def, getParam: "t" }, radio: { ...def, getParam: "r" }, multi: { ...def, getParam: "m" } };
+
+  it("the order in which the values were set does not matter", () => {
+    const qp = createQueryParams(order);
+    const a = qp.apply(qp.apply(qp.apply("", { text: "1" }), { radio: "2" }), { multi: "3" });
+    const b = qp.apply(qp.apply(qp.apply("", { multi: "3" }), { radio: "2" }), { text: "1" });
+    assert.strictEqual(a.toString(), "t=1&r=2&m=3");
+    assert.strictEqual(b.toString(), "t=1&r=2&m=3");
+  });
+
+  it("a url written in another order is normalised by the first write", () => {
+    const qp = createQueryParams(order);
+    assert.strictEqual(qp.apply("m=3&t=1", { radio: "2" }).toString(), "t=1&r=2&m=3");
+  });
+
+  it("foreign keys keep their places, governed keys stay together where the first of them was", () => {
+    const qp = createQueryParams(order);
+    assert.strictEqual(qp.apply("a=1&m=3&b=2&t=1&c=3", { radio: "2" }).toString(), "a=1&t=1&r=2&m=3&b=2&c=3");
+    assert.strictEqual(qp.apply("a=1&b=2", { radio: "2" }).toString(), "a=1&b=2&r=2", "none yet: at the end");
+    assert.strictEqual(qp.apply("a=1&m=3&b=2", { multi: "" }).toString(), "a=1&b=2", "last one removed");
+    assert.strictEqual(qp.apply("b=2&a=1", {}).toString(), "b=2&a=1", "foreign keys are never sorted");
+  });
+
+  it("instances are ordered separately, each stays at its place", () => {
+    const qp = createQueryParams(order, (key, i: number) => `${key}-${i}`);
+    assert.strictEqual(qp.apply("m-2=x&m-1=y", { text: "a" }, 1).toString(), "m-2=x&t-1=a&m-1=y");
+    assert.strictEqual(qp.apply("m-2=x&t-1=a&m-1=y", { text: "b" }, 2).toString(), "t-2=b&m-2=x&t-1=a&m-1=y");
+  });
+});
+
+describe("default is recognised by its encoded form", () => {
+  it("values JSON can't compare: Set, object with keys in another order", () => {
+    const qp = createQueryParams({
+      set: {
+        default: new Set<number>(),
+        encode: (v: Set<number>) => [...v].sort().join(","),
+        decode: (v: string) => new Set(v.split(",").filter(Boolean).map(Number)),
+      },
+      range: {
+        default: { from: 1, to: 2 } as { from: number; to: number },
+        encode: (v: { from: number; to: number }) => `${v.from}-${v.to}`,
+        decode: (v: string) => ({ from: Number(v.split("-")[0]), to: Number(v.split("-")[1]) }),
+      },
+    });
+
+    assert.strictEqual(qp.apply("", { set: new Set([2, 1]) }).toString(), "set=1,2", "a Set is written");
+    assert.strictEqual(qp.apply("set=1,2", { set: new Set() }).toString(), "", "empty Set is the default");
+    assert.strictEqual(qp.apply("x=1", { range: { to: 2, from: 1 } }).toString(), "x=1", "same value, other key order");
+    assert.strictEqual(qp.apply("", { range: { from: 1, to: 3 } }).toString(), "range=1-3");
+
+    assert.deepStrictEqual(qp.diff("set=1,2&range=1-2"), { set: new Set([1, 2]) }, "range in the url equals default");
+  });
+});
+
+describe("decode which throws", () => {
+  const strict = {
+    n: {
+      default: 0,
+      encode: String,
+      decode: (v: string) => {
+        if (!/^\d+$/.test(v)) throw new Error(`not a number: ${v}`);
+        return Number(v);
+      },
+    },
+    text: { default: "", encode: (v: string) => v, decode: (v: string) => v },
+  };
+
+  it("gives the default of that param, other params are not affected", () => {
+    const qp = createQueryParams(strict);
+    assert.deepStrictEqual(qp.decode("n=abc&text=hello"), { n: 0, text: "hello" });
+    assert.deepStrictEqual(qp.diff("n=abc&text=hello"), { text: "hello" });
+    assert.deepStrictEqual(qp.decode("n=5"), { n: 5, text: "" });
+  });
+
+  it("onError is called once per bad value", () => {
+    const errors: string[] = [];
+    const qp = createQueryParams(strict, undefined, {
+      onError: (name, raw, error) => errors.push(`${name}|${raw}|${(error as Error).message}`),
+    });
+    qp.decode("n=abc");
+    qp.decode("n=abc&text=x");
+    assert.deepStrictEqual(errors, ["n|abc|not a number: abc"]);
+    qp.decode("n=def");
+    assert.strictEqual(errors.length, 2);
+  });
+});
+
+describe("mistakes in the config are reported when it is created", () => {
+  const def = { default: "", encode: (v: string) => v, decode: (v: string) => v };
+
+  it("two params with the same url key", () => {
+    assert.throws(
+      () => createQueryParams({ text: { ...def, getParam: "t" }, title: { ...def, getParam: "t" } }),
+      /params "text" and "title" use the same key in the url: "t"/,
+    );
+  });
+
+  it("getParam of one param equal to the name of another", () => {
+    assert.throws(() => createQueryParams({ t: def, text: { ...def, getParam: "t" } }), /"t" and "text"/);
+  });
+
+  it("empty getParam", () => {
+    assert.throws(() => createQueryParams({ text: { ...def, getParam: "" } }), /param "text" has an empty getParam/);
+  });
+});
+
 describe("remove", () => {
   const qp = createQueryParams(config, (key, i: number) => `${key}-${i}`);
 
   it("removes only governed keys of given ctx", () => {
     assert.strictEqual(qp.remove("?t-1=one&t-2=two&flag-2=0&x=1", 2).toString(), "t-1=one&x=1");
+  });
+});
+
+describe("stringifySearchParams: , or : at the very end stays encoded", () => {
+  const one = (value: string, key = "t") => {
+    const params = new URLSearchParams();
+    params.set(key, value);
+    return stringifySearchParams(params);
+  };
+
+  it("only the last character of the whole query string", () => {
+    assert.strictEqual(one("see this:"), "t=see+this%3A");
+    assert.strictEqual(one("a,b,"), "t=a,b%2C");
+    assert.strictEqual(one("a:b,c"), "t=a:b,c", "not at the end: readable");
+    assert.strictEqual(one("a,,"), "t=a,%2C");
+    assert.strictEqual(one(","), "t=%2C");
+    assert.strictEqual(one("https://github.com/a/b/"), "t=https://github.com/a/b/", "slash at the end is kept");
+  });
+
+  it("a value in the middle of the url can end with them", () => {
+    const params = new URLSearchParams("a=x%3A&b=y");
+    assert.strictEqual(stringifySearchParams(params), "a=x:&b=y");
+  });
+
+  it("round trip", () => {
+    for (const value of ["see this:", "a,b,", ":", ",,", "a:b,c/d", "x/"]) {
+      assert.strictEqual(new URLSearchParams(one(value)).get("t"), value);
+    }
+  });
+
+  it("the library writes it that way", () => {
+    const qp = createQueryParams({
+      text: { default: "", getParam: "t", encode: (v: string) => v, decode: (v: string) => v },
+    });
+    assert.strictEqual(qp.apply("x=1", { text: "list:" }).toString(), "x=1&t=list%3A");
+    assert.strictEqual(qp.apply("", { text: "list:" }).toString() + "", "t=list%3A");
+    assert.strictEqual(qp.decode("t=list%3A").text, "list:");
+    assert.strictEqual(qp.decode("t=list:").text, "list:", "the readable form is still understood");
   });
 });
 
@@ -121,8 +284,8 @@ describe("createQueryParams - without keyFn", () => {
     assert.deepStrictEqual(qp.diff("?t=abc&flag=1&m=[]"), { text: "abc" });
   });
 
-  it("separate drops foreign keys and sorts", () => {
-    assert.strictEqual(qp.separate("?x=1&t=abc&flag=0").toString(), "flag=0&t=abc");
+  it("separate drops foreign keys, result is in the order of the config", () => {
+    assert.strictEqual(qp.separate("?x=1&flag=0&t=abc").toString(), "t=abc&flag=0");
   });
 
   it("apply sets values and keeps foreign keys", () => {
@@ -162,7 +325,7 @@ describe("createQueryParams - with keyFn", () => {
     const search = "?t-1=one&t-2=two&flag-2=0";
     assert.deepStrictEqual(qp.decode(search, 1), { text: "one", list: [], flag: true });
     assert.deepStrictEqual(qp.decode(search, 2), { text: "two", list: [], flag: false });
-    assert.strictEqual(qp.separate(search, 2).toString(), "flag-2=0&t-2=two");
+    assert.strictEqual(qp.separate(search, 2).toString(), "t-2=two&flag-2=0");
   });
 
   it("apply changes only own keys", () => {

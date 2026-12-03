@@ -1,5 +1,4 @@
 // GENERATED from queryParams.ts by scripts/transpile.ts - do not edit, edit the .ts file
-import { mergeURLSearchParams } from "./toolsURLSearchParams.js";
 function extractSearchParams(input) {
   if (typeof input !== "string") {
     return new ReadableURLSearchParams(input);
@@ -14,18 +13,34 @@ function extractSearchParams(input) {
   }
   return new ReadableURLSearchParams(withoutHash);
 }
+const READABLE = { "%3A": ":", "%2C": ",", "%2F": "/" };
 function stringifySearchParams(params) {
-  return URLSearchParams.prototype.toString.call(params).replace(/%3A/g, ":").replace(/%2C/g, ",").replace(/%2F/g, "/");
+  return URLSearchParams.prototype.toString.call(params).replace(/%(?:3A|2C|2F)/g, (encoded) => READABLE[encoded]).replace(/[,:]$/, (last) => last === "," ? "%2C" : "%3A");
 }
 class ReadableURLSearchParams extends URLSearchParams {
   toString() {
     return stringifySearchParams(this);
   }
 }
-function createQueryParams(config, keyFn) {
+function createQueryParams(config, keyFn, options = {}) {
   const names = Object.keys(config);
-  function isDefault(name, value) {
-    return JSON.stringify(value) === JSON.stringify(config[name].default);
+  const usedBy = /* @__PURE__ */ new Map();
+  for (const name of names) {
+    const key = config[name].getParam ?? name;
+    if (key === "") {
+      throw new Error(`queryParams: param "${name}" has an empty getParam - the key in the url can't be empty`);
+    }
+    const other = usedBy.get(key);
+    if (other !== void 0) {
+      throw new Error(
+        `queryParams: params "${other}" and "${name}" use the same key in the url: "${key}" - give them different getParam`
+      );
+    }
+    usedBy.set(key, name);
+  }
+  const encodedDefault = {};
+  for (const name of names) {
+    encodedDefault[name] = config[name].encode(config[name].default);
   }
   function urlKey(name, ctx) {
     const base = config[name].getParam ?? name;
@@ -34,17 +49,46 @@ function createQueryParams(config, keyFn) {
   function urlKeys(ctx) {
     return names.map((name) => urlKey(name, ctx));
   }
+  const decoded = /* @__PURE__ */ new Map();
   function separate(search, ctx) {
-    return new ReadableURLSearchParams(
-      mergeURLSearchParams(new URLSearchParams(), urlKeys(ctx), extractSearchParams(search))
-    );
+    const all = extractSearchParams(search);
+    const result = new ReadableURLSearchParams();
+    for (const key of urlKeys(ctx)) {
+      all.getAll(key).forEach((value) => result.append(key, value));
+    }
+    return result;
+  }
+  function inConfigOrder(params, ctx) {
+    const keys = urlKeys(ctx);
+    const governed = new Set(keys);
+    const entries = [...params.entries()];
+    const first = entries.findIndex(([key]) => governed.has(key));
+    if (first === -1) {
+      return params;
+    }
+    const result = new ReadableURLSearchParams();
+    const foreign = (from, to) => {
+      for (const [key, value] of entries.slice(from, to)) {
+        if (!governed.has(key)) {
+          result.append(key, value);
+        }
+      }
+    };
+    foreign(0, first);
+    for (const key of keys) {
+      params.getAll(key).forEach((value) => result.append(key, value));
+    }
+    foreign(first, entries.length);
+    return result;
   }
   function remove(search, ctx) {
     const next = extractSearchParams(search);
-    urlKeys(ctx).forEach((key) => next.delete(key));
+    for (const key of urlKeys(ctx)) {
+      next.delete(key);
+      decoded.delete(key);
+    }
     return next;
   }
-  const decoded = /* @__PURE__ */ new Map();
   function decode(search, ctx) {
     const params = extractSearchParams(search);
     const result = {};
@@ -57,7 +101,13 @@ function createQueryParams(config, keyFn) {
       }
       let hit = decoded.get(key);
       if (!hit || hit.raw !== raw) {
-        hit = { raw, value: config[name].decode(raw) };
+        let value = config[name].default;
+        try {
+          value = config[name].decode(raw);
+        } catch (error) {
+          options.onError?.(name, raw, error);
+        }
+        hit = { raw, value };
         decoded.set(key, hit);
       }
       result[name] = hit.value;
@@ -68,7 +118,7 @@ function createQueryParams(config, keyFn) {
     const all = decode(search, ctx);
     const result = {};
     for (const name of names) {
-      if (!isDefault(name, all[name])) {
+      if (config[name].encode(all[name]) !== encodedDefault[name]) {
         result[name] = all[name];
       }
     }
@@ -82,15 +132,29 @@ function createQueryParams(config, keyFn) {
         continue;
       }
       const key = urlKey(name, ctx);
-      if (value === null || isDefault(name, value)) {
+      const encoded = value === null ? null : config[name].encode(value);
+      if (encoded === null || encoded === encodedDefault[name]) {
         next.delete(key);
       } else {
-        next.set(key, config[name].encode(value));
+        next.set(key, encoded);
       }
     }
-    return next;
+    return inConfigOrder(next, ctx);
   }
-  return { urlKey, urlKeys, separate, remove, decode, diff, apply };
+  function historyMode(before, after, ctx) {
+    const from = extractSearchParams(before);
+    const to = extractSearchParams(after);
+    for (const name of names) {
+      if (config[name].history === "push") {
+        const key = urlKey(name, ctx);
+        if (from.get(key) !== to.get(key)) {
+          return "push";
+        }
+      }
+    }
+    return "replace";
+  }
+  return { urlKey, urlKeys, separate, remove, decode, diff, apply, historyMode };
 }
 export {
   ReadableURLSearchParams,

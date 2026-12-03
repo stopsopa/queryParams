@@ -109,7 +109,13 @@ A config describes every value kept in the URL:
 - `default`: value used when the key is absent from the URL. Its type is the type of the param.
 - `encode` / `decode`: value to string and back.
 - `getParam`: the key used in the URL (optional in core: falls back to the name of the param).
-- **Default elision**: a value equal to its default (compared with `JSON.stringify`) is removed from the URL.
+- **Default elision**: a value which encodes to the same string as its default is removed from the URL.
+- **A broken URL never breaks the page**: a `decode` which throws gives the default of that param.
+- **Config mistakes fail fast**: two params with the same URL key throw when the config is created.
+- **One state = one URL**: governed keys are always written in the order of the config (not in the
+  order in which they were set); they stay together at the place of the first of them.
+- **Back button per param**: writes replace the current history entry by default; a param defined with
+  `history: "push"` adds one (demos: the radio group of UrlSerialiser, the language of LZ-String).
 - **Foreign keys are left untouched**: only keys governed by the config are read or written.
 - **Key function**: `(key, ctx) => string` builds the final URL key, e.g. `` (key, i) => `${key}-${i}` ``
   gives `t-1`, `c1-1`, `t-3`. Many instances of one component, each with its own slice of the URL.

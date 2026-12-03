@@ -24,13 +24,13 @@ button all work.
 Everything in this directory is the library. Copy it into the project (copy, do not link to a remote
 url) and keep the `core/` + `react/` layout, the files import each other with relative paths.
 
-| File                           | What it is                                                            | Needs |
-| ------------------------------ | --------------------------------------------------------------------- | ----- |
-| `core/queryParams.ts`          | pure logic: config -> `decode`, `diff`, `apply`, `separate`, `remove` | -     |
-| `core/locationStore.ts`        | browser binding without a framework: read / write / subscribe         | -     |
-| `core/toolsURLSearchParams.ts` | helpers for `URLSearchParams` (merge, sync, compare, sort)            | -     |
-| `core/*.js`                    | the same three files transpiled, GENERATED - never edit them          | -     |
-| `react/useQueryParams.ts`      | React hook: subscribes the component to the url, no router needed     | react |
+| File                           | What it is                                                                                     | Needs |
+| ------------------------------ | ---------------------------------------------------------------------------------------------- | ----- |
+| `core/queryParams.ts`          | pure logic: config -> `decode`, `diff`, `apply`, `separate`, `remove`                          | -     |
+| `core/locationStore.ts`        | browser binding without a framework: read / write / subscribe                                  | -     |
+| `core/toolsURLSearchParams.ts` | optional helpers for `URLSearchParams` (merge, sync, compare, sort), not needed by the library | -     |
+| `core/*.js`                    | the same three files transpiled, GENERATED - never edit them                                   | -     |
+| `react/useQueryParams.ts`      | React hook: subscribes the component to the url, no router needed                              | react |
 
 Which files for which project:
 
@@ -56,6 +56,7 @@ The `.ts` files import each other with the `.ts` extension. TypeScript needs
   page: {
     default: 1,
     getParam: "p",
+    history: "push",                  // optional: the back button of the browser undoes a change of this param
     encode: (value) => String(value),
     decode: (value) => Number(value),
   },
@@ -67,13 +68,7 @@ The `.ts` files import each other with the `.ts` extension. TypeScript needs
     decode: (value) => value.split(",").filter(Boolean),
     // JSON.stringify() works as well, for any content, but the url gets ugly: ?g=%5B%22red%22,%22green%22%5D
     // encode: (value) => JSON.stringify(value),
-    // decode: (value) => {
-    //   try {
-    //     return JSON.parse(value);
-    //   } catch {
-    //     return [];                  // the url is user input - decode must never throw
-    //   }
-    // },
+    // decode: (value) => JSON.parse(value),
   },
   open: {
     default: false,
@@ -94,7 +89,8 @@ Recommendations for the config:
 - **Keep the encoded values short and readable too**: `"1"` / `"0"` for booleans, comma separated
   list for arrays of simple values. `JSON.stringify` only when the structure really needs it
   (nested objects, values which may contain a comma): it works, but the url is ugly.
-- **Validate in `decode`**: accept only known options, fall back to the default. The url is user input.
+- **Validate in `decode`**: the url is user input. Accept only known options, and for anything else
+  return the default or simply throw: when `decode` throws, the library uses the default of that param.
 
 ### A lot of data in one field: compress it with lz-string
 
@@ -117,12 +113,10 @@ const config = {
     // JSON -> compressed string made of characters safe for the url
     encode: (value: Filters) => LZString.compressToEncodedURIComponent(JSON.stringify(value)),
     decode: (value: string): Filters => {
-      try {
-        // gives null / "" for a damaged value, JSON.parse throws then
-        return JSON.parse(LZString.decompressFromEncodedURIComponent(value));
-      } catch {
-        return emptyFilters;
-      }
+      const json = LZString.decompressFromEncodedURIComponent(value);
+      // damaged value: just throw, the library then uses the default
+      if (!json) throw new Error("not lz-string");
+      return JSON.parse(json);
     },
   },
 };
@@ -149,15 +143,25 @@ safe in a url. Don't compress short values: the result can be longer than the or
 
 Behaviour you can rely on:
 
-- **Default is not written to the url.** Setting a value equal to its `default` (compared with
-  `JSON.stringify`) removes the key. Reading a missing key gives the `default`. Urls stay short.
+- **A broken url never breaks the page.** When `decode` throws, that param gets its default. To see
+  such cases pass `{ onError: console.warn }` as the third argument of the factory.
+- **Mistakes in the config are reported at once.** Two params with the same key in the url (or an
+  empty key) throw an error when the config is created, with the names of both params.
+- **Default is not written to the url.** Setting a value which encodes to the same string as the
+  `default` removes the key (so it works for any type: `Set`, `Date`, objects). Reading a missing key gives the `default`. Urls stay short.
+- **One state, one url.** The keys are always written in the order in which the params are defined in
+  the config, whatever the order in which the user changed them. Two people in the same state have the same url.
 - **Foreign keys are never touched.** Only the keys from the config are read, written or removed.
 - **Readable urls.** `:` `,` `/` are written as they are (`?p=https://a/b,c:d`), not as `%3A` `%2C` `%2F`.
-  Automatic, nothing to call or remember.
+  Automatic, nothing to call or remember. One exception, on purpose: a `,` or `:` which is the very last
+  character of the url stays encoded, because chat and e-mail applications cut such a character off a link.
 - **Types come from `default`.** `params.page` is `number`, `setParam("page", "2")` is a type error.
   Arguments of `encode` / `decode` need no annotations. The same config object works in every flavour.
   Needs TypeScript 5.4 or newer.
-- Writes use "replace" (no new history entry per keystroke).
+- **The back button.** By default a change replaces the current entry of the browser history (right for
+  typing: no entry per keystroke). A param defined with `history: "push"` adds an entry, so the back
+  button returns to its previous value. Use it for steps the user thinks of as "going somewhere": page
+  number, selected tab, opened item. Not for text inputs. Going back / forward updates the page on its own.
 
 ## 3. Native JS / TypeScript without a framework
 
@@ -379,13 +383,14 @@ sort), see the comments in the file.
 - Do not call the factories (`createUseQueryParams`, `createQueryParams`)
   inside a React component. Call them once at module level.
 - Do not copy `params` into `useState`. The url is the state; a copy gets out of sync.
-- Do not modify decoded values in place (`params.tags.push(...)`). Pass a new value to `setParam`.
+- Do not modify decoded values in place (`params.tags.push(...)`): they are read only, TypeScript
+  rejects it. Pass a new value: `setParam("tags", [...params.tags, "x"])`.
 - Do not write `URLSearchParams` handling for the governed keys by hand next to the library
   (`new URLSearchParams(...)`, `get("t")`, `set("t", ...)`): use `params`, `setParam` / `setParams`,
   `qp.apply` / `qp.remove`.
 - Do not call `setParam` several times in a row for one user action. Use `setParams({...})`:
   one url change, one render.
-- Do not let `decode` throw and do not trust its input: the url is user input. Validate and fall back.
+- Do not trust the input of `decode`: the url is user input. Validate; throwing is fine (the default is used).
 - Do not use long descriptive keys in the url (`getParam: "selectedCategories"`). One or two characters.
 - Do not store secrets or large data in the url.
 - Do not use two configs with the same url keys on one page. Use different `getParam` values or a key function.

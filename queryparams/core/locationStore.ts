@@ -1,6 +1,6 @@
 import { extractSearchParams, stringifySearchParams } from "./queryParams.ts";
 
-import type { CtxArg, ParamUpdates, QueryParams, ReadableURLSearchParams } from "./queryParams.ts";
+import type { CtxArg, ParamUpdates, QueryParams, ReadableURLSearchParams, ReadonlyValues } from "./queryParams.ts";
 
 /**
  * Browser binding: the url of the page is the state. Used directly by pages without a framework,
@@ -12,6 +12,7 @@ import type { CtxArg, ParamUpdates, QueryParams, ReadableURLSearchParams } from 
  * store.getParams().text;                       // read
  * store.setParam("text", "abc");                // write -> ?t=abc (history.replaceState)
  * store.setParams({ text: "abc" });             // many keys, one url change
+ *                                               // (a new history entry only for params with history: "push")
  * const off = store.subscribe((params) => {});  // called when governed part of the url changes
  * store.remove();                               // removes all keys of this store from the url
  *
@@ -34,14 +35,21 @@ export function notify(): void {
 }
 
 /**
- * Replaces query string of the current url (path and hash stay) without reloading the page
+ * Writes query string of the current url (path and hash stay) without reloading the page
  * and notifies all stores and onLocationChange() listeners.
+ *
+ * history: "replace" (default) replaces the current entry of the history of the browser,
+ *          "push" adds a new one, so the back button returns to the url from before the call.
  */
-export function navigate(search: string | URLSearchParams): void {
+export function navigate(search: string | URLSearchParams, history: "replace" | "push" = "replace"): void {
   // string is taken as it is, any URLSearchParams (also a plain one) is written readable: : , / not percent encoded
   const query = (typeof search === "string" ? search : stringifySearchParams(search)).replace(/^\?/, "");
   const url = window.location.pathname + (query ? `?${query}` : "") + window.location.hash;
-  window.history.replaceState(window.history.state, "", url);
+  if (history === "push") {
+    window.history.pushState(window.history.state, "", url);
+  } else {
+    window.history.replaceState(window.history.state, "", url);
+  }
   notify();
 }
 
@@ -85,20 +93,20 @@ export function onLocationChange(listener: () => void): () => void {
 export type LocationStore<C> = {
   /**
    * Decoded + typed values from the current url, defaults filled in.
-   * Returns THE SAME object as long as the governed part of the url is the same.
+   * Returns THE SAME object as long as the governed part of the url is the same. Read only.
    */
-  getParams: () => C;
+  getParams: () => ReadonlyValues<C>;
   /** only the params different than default */
-  getDiff: () => Partial<C>;
-  /** only the keys governed by this store, sorted */
+  getDiff: () => Partial<ReadonlyValues<C>>;
+  /** only the keys governed by this store, in the order of the config */
   getSearchParams: () => ReadableURLSearchParams;
   /** null = back to default */
-  setParam: <K extends keyof C>(name: K, value: C[K] | null) => void;
+  setParam: <K extends keyof C>(name: K, value: ParamUpdates<C>[K]) => void;
   setParams: (updates: ParamUpdates<C>) => void;
   /** removes all keys governed by this store from the url (e.g. when an instance of a component is deleted) */
   remove: () => void;
   /** listener is called only when the part of the url governed by this store changes */
-  subscribe: (listener: (params: C) => void) => () => void;
+  subscribe: (listener: (params: ReadonlyValues<C>) => void) => () => void;
   /** removes all listeners */
   destroy: () => void;
 };
@@ -118,14 +126,14 @@ export default function createLocationStore<C, Ctx = undefined>(
   const qp = queryParams as unknown as QueryParams<C, unknown>;
   const ctx: unknown = ctxArg[0];
 
-  const listeners = new Set<(params: C) => void>();
+  const listeners = new Set<(params: ReadonlyValues<C>) => void>();
 
   const getSearchParams = () => qp.separate(currentSearch(), ctx);
 
   // the same params object is returned until the governed part of the url changes
-  let snapshot: { key: string; params: C } | null = null;
+  let snapshot: { key: string; params: ReadonlyValues<C> } | null = null;
 
-  function getParams(): C {
+  function getParams(): ReadonlyValues<C> {
     const key = getSearchParams().toString();
     if (!snapshot || snapshot.key !== key) {
       snapshot = { key, params: qp.decode(currentSearch(), ctx) };
@@ -133,21 +141,23 @@ export default function createLocationStore<C, Ctx = undefined>(
     return snapshot.params;
   }
 
-  function write(next: URLSearchParams, current: URLSearchParams): void {
+  function write(next: URLSearchParams, current: URLSearchParams, history: "replace" | "push" = "replace"): void {
     if (next.toString() !== current.toString()) {
-      navigate(next);
+      navigate(next, history);
     }
   }
 
   function setParams(updates: ParamUpdates<C>): void {
     const current = extractSearchParams(currentSearch());
-    write(qp.apply(current, updates, ctx), current);
+    const next = qp.apply(current, updates, ctx);
+    // a param defined with history: "push" changed -> new entry in the history of the browser
+    write(next, current, qp.historyMode(current, next, ctx));
   }
 
   let off: (() => void) | null = null;
   let lastKey = "";
 
-  function subscribe(listener: (params: C) => void): () => void {
+  function subscribe(listener: (params: ReadonlyValues<C>) => void): () => void {
     listeners.add(listener);
 
     if (!off) {

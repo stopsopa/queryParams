@@ -45,13 +45,7 @@ const { useQueryParams } = createUseQueryParams(
       //   ?m-1=%5B%22item2%22,%22item3%22%5D
       //
       // encode: (value) => JSON.stringify(value),
-      // decode: (value) => {
-      //   try {
-      //     return JSON.parse(value);
-      //   } catch {
-      //     return [];
-      //   }
-      // },
+      // decode: (value) => JSON.parse(value), // if it throws on a damaged url, the library uses the default
       encode: (value) => value.join(","),
       decode: (value) => selectOptions.filter((option) => value.split(",").includes(option)),
     },

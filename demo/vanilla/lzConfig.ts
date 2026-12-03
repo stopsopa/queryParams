@@ -23,6 +23,9 @@ export default function lzConfig(LZString: LZ) {
     lang: {
       default: defaultLanguage as Language,
       getParam: "l",
+      // choosing another language is a step: the back button of the browser returns to the previous one.
+      // (typing in the editor replaces the current entry of the history - "code" has no history: "push")
+      history: "push" as const,
       encode: (value: Language) => value,
       decode: (value: string) => (languages.includes(value as Language) ? (value as Language) : defaultLanguage),
     },

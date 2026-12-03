@@ -6,10 +6,14 @@ const currentSearch = () => hasWindow() ? window.location.search : "";
 function notify() {
   window.dispatchEvent(new Event(EVENT));
 }
-function navigate(search) {
+function navigate(search, history = "replace") {
   const query = (typeof search === "string" ? search : stringifySearchParams(search)).replace(/^\?/, "");
   const url = window.location.pathname + (query ? `?${query}` : "") + window.location.hash;
-  window.history.replaceState(window.history.state, "", url);
+  if (history === "push") {
+    window.history.pushState(window.history.state, "", url);
+  } else {
+    window.history.replaceState(window.history.state, "", url);
+  }
   notify();
 }
 function onLocationChange(listener) {
@@ -48,14 +52,15 @@ function createLocationStore(queryParams, ...ctxArg) {
     }
     return snapshot.params;
   }
-  function write(next, current) {
+  function write(next, current, history = "replace") {
     if (next.toString() !== current.toString()) {
-      navigate(next);
+      navigate(next, history);
     }
   }
   function setParams(updates) {
     const current = extractSearchParams(currentSearch());
-    write(qp.apply(current, updates, ctx), current);
+    const next = qp.apply(current, updates, ctx);
+    write(next, current, qp.historyMode(current, next, ctx));
   }
   let off = null;
   let lastKey = "";

@@ -22,6 +22,9 @@ const { useQueryParams } = createUseQueryParams({
   radio: {
     default: "option1",
     getParam: "r",
+    // a change of this param adds an entry to the history of the browser: the back button returns
+    // to the previous option. Other params replace the current entry (the default).
+    history: "push",
     encode: (value: string) => value,
     decode: (value: string) => value,
   },
@@ -35,13 +38,7 @@ const { useQueryParams } = createUseQueryParams({
     //   ?m=%5B%22item2%22,%22item3%22%5D
     //
     // encode: (value) => JSON.stringify(value),
-    // decode: (value) => {
-    //   try {
-    //     return JSON.parse(value);
-    //   } catch {
-    //     return [];
-    //   }
-    // },
+    // decode: (value) => JSON.parse(value), // if it throws on a damaged url, the library uses the default
     encode: (value: string[]) => value.join(","),
     decode: (value: string) => selectOptions.filter((option) => value.split(",").includes(option)),
   },

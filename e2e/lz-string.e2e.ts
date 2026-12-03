@@ -86,6 +86,22 @@ for (const flavour of flavours) {
       await expect.poll(() => new URL(page.url()).searchParams.has("l")).toBe(false);
     });
 
+    test("back button returns to the previous language, the editor follows", async ({ page }) => {
+      await page.goto(url);
+      await code(page);
+      await page.getByTestId("lang").selectOption("python");
+      await page.getByTestId("lang").selectOption("json");
+      await expect(page.locator("#code")).toHaveAttribute("lang", "json");
+
+      await page.goBack();
+      await expect(page.getByTestId("lang")).toHaveValue("python");
+      await expect(page.locator("#code")).toHaveAttribute("lang", "python");
+
+      await page.goBack();
+      await expect(page.getByTestId("lang")).toHaveValue("typescript");
+      expect(new URL(page.url()).search).toBe("");
+    });
+
     test("typing in the editor updates the url, reload restores it", async ({ page }) => {
       await page.goto(`${url}?l=python`);
       await code(page);

@@ -1,5 +1,3 @@
-import { mergeURLSearchParams } from "./toolsURLSearchParams.ts";
-
 /**
  * Framework-free core of the library: typed values stored in the URL query string.
  * No React, no DOM - only URLSearchParams. Nothing here reads or writes the url of the page.
@@ -39,6 +37,16 @@ export type ParamDef<T> = {
   getParam?: string;
   encode: (value: T) => string;
   decode: (value: string) => NoInfer<T>;
+  /**
+   * What a change of this param does to the history of the browser:
+   *   "replace" (default)  the current entry is replaced - the back button does not undo the change.
+   *                        Right for text typed character by character.
+   *   "push"               a new entry is added - the back button returns to the previous value.
+   *                        Right for a step the user thinks of as "going somewhere": page number,
+   *                        selected tab, opened item.
+   * When one setParams() changes several params, one "push" among them is enough for a new entry.
+   */
+  history?: "replace" | "push";
 };
 
 /** C: names of the params with the types of their values, e.g. { text: string; open: boolean } */
@@ -57,8 +65,35 @@ export type KeyFn<Ctx> = (key: string, ctx: Ctx) => string;
  */
 export type CtxArg<Ctx> = [Ctx] extends [undefined] ? [ctx?: undefined] : [ctx: Ctx];
 
-/** null resets the param to its default (removes the key from the url), undefined is ignored */
-export type ParamUpdates<C> = { [K in keyof C]?: C[K] | null };
+/**
+ * Type of the values which come OUT of the library (decode(), params of a store / of the hook):
+ * the same as C, but read only all the way down (arrays, objects, Map, Set).
+ *
+ * Decoded values are shared: the same array is returned to every reader until the url changes.
+ * Changing one in place (params.tags.push("x")) would change it for everybody and would not be
+ * written to the url - so it does not compile. Give a new value to setParam() instead:
+ *   setParam("tags", [...params.tags, "x"]);
+ */
+export type ReadonlyValues<T> = T extends (...args: never[]) => unknown
+  ? T
+  : T extends readonly (infer U)[]
+    ? readonly ReadonlyValues<U>[]
+    : T extends ReadonlyMap<infer K, infer V>
+      ? ReadonlyMap<ReadonlyValues<K>, ReadonlyValues<V>>
+      : T extends ReadonlySet<infer U>
+        ? ReadonlySet<ReadonlyValues<U>>
+        : T extends Date
+          ? T
+          : T extends object
+            ? { readonly [K in keyof T]: ReadonlyValues<T[K]> }
+            : T;
+
+/**
+ * Values which go IN (setParam / setParams / apply). Normal and read only values are both accepted,
+ * so a value taken from params can be given back. null resets the param to its default (removes
+ * the key from the url), undefined is ignored.
+ */
+export type ParamUpdates<C> = { [K in keyof C]?: C[K] | ReadonlyValues<C[K]> | null };
 
 export type SearchInput = string | URLSearchParams;
 
@@ -159,12 +194,31 @@ export function extractSearchParams(input: SearchInput): ReadableURLSearchParams
  *     p.set("a", "%3A");
  *     p.toString(); // "a=%253A"       <- there is no "%3A" in it for the replace to find
  *
+ * THE LAST CHARACTER: a "," or ":" at the very end of the query string stays percent encoded.
+ *
+ *   Applications which turn text into links (chat, e-mail, issue trackers) usually treat punctuation
+ *   at the end of a url as the end of the sentence and leave it out of the link. A url ending
+ *   with "," or ":" would lose that character - and with it a part of the state - when shared.
+ *
+ *     value "see this:"   ->  ?t=see+this%3A      not  ?t=see+this:
+ *     value "a,b,"        ->  ?t=a,b%2C           not  ?t=a,b,       (only the last one)
+ *
+ *   "/" at the end is kept readable: links are not cut before it.
+ *
  * SEE IT IN THE DEMOS: type https://github.com/a/b,c:d to the text input
  *   with the fix:     ?t=https://github.com/a/b,c:d
  *   without the fix:  ?t=https%3A%2F%2Fgithub.com%2Fa%2Fb%2Cc%3Ad
  */
+const READABLE: Record<string, string> = { "%3A": ":", "%2C": ",", "%2F": "/" };
+
 export function stringifySearchParams(params: URLSearchParams): string {
-  return URLSearchParams.prototype.toString.call(params).replace(/%3A/g, ":").replace(/%2C/g, ",").replace(/%2F/g, "/");
+  return (
+    URLSearchParams.prototype.toString
+      .call(params)
+      .replace(/%(?:3A|2C|2F)/g, (encoded) => READABLE[encoded])
+      // see "THE LAST CHARACTER" above: a "," or ":" at the very end goes back to its encoded form
+      .replace(/[,:]$/, (last) => (last === "," ? "%2C" : "%3A"))
+  );
 }
 
 /**
@@ -193,33 +247,74 @@ export type QueryParams<C, Ctx = undefined> = {
   urlKey: (name: keyof C, ...ctx: CtxArg<Ctx>) => string;
   /** all url keys governed by this config for given ctx */
   urlKeys: (...ctx: CtxArg<Ctx>) => string[];
-  /** only governed keys, sorted. Foreign keys are dropped from the result. */
+  /** only governed keys, in the order of the config. Foreign keys are dropped from the result. */
   separate: (search: SearchInput, ...ctx: CtxArg<Ctx>) => ReadableURLSearchParams;
   /** opposite of separate: everything EXCEPT the governed keys (e.g. to remove one instance of a component) */
   remove: (search: SearchInput, ...ctx: CtxArg<Ctx>) => ReadableURLSearchParams;
-  /** decoded and typed values, defaults filled in */
-  decode: (search: SearchInput, ...ctx: CtxArg<Ctx>) => C;
+  /** decoded and typed values, defaults filled in. Read only: see ReadonlyValues */
+  decode: (search: SearchInput, ...ctx: CtxArg<Ctx>) => ReadonlyValues<C>;
   /** only the params whose value differs from its default */
-  diff: (search: SearchInput, ...ctx: CtxArg<Ctx>) => Partial<C>;
+  diff: (search: SearchInput, ...ctx: CtxArg<Ctx>) => Partial<ReadonlyValues<C>>;
   /**
    * Returns NEW URLSearchParams with updates applied. Input is not mutated.
    * Value equal to default (or null) removes the key. Foreign keys are kept untouched.
+   * Governed keys come out in the order of the config: one state = one url.
    */
   apply: (search: SearchInput, updates: ParamUpdates<C>, ...ctx: CtxArg<Ctx>) => ReadableURLSearchParams;
+  /**
+   * "push" when going from the url "before" to the url "after" changes a param defined with
+   * history: "push", otherwise "replace". Used by whatever writes the url (core/locationStore.ts).
+   */
+  historyMode: (before: SearchInput, after: SearchInput, ...ctx: CtxArg<Ctx>) => "replace" | "push";
+};
+
+export type QueryParamsOptions = {
+  /**
+   * Called when "decode" of a param throws on a value from the url. The library has already
+   * replaced the value with the default of the param - this is only to see it, e.g. during development:
+   *   createQueryParams(config, undefined, { onError: console.warn })
+   */
+  onError?: (name: string, raw: string, error: unknown) => void;
 };
 
 /**
  * createQueryParams(config)           no key function: functions take no ctx
  * createQueryParams(config, keyFn)    functions REQUIRE ctx - its type is the type of the second argument of keyFn
+ *
+ * Throws immediately when two params of the config use the same url key (or an empty one):
+ * one would silently overwrite the other in the url.
  */
 export default function createQueryParams<C extends Record<string, unknown>, Ctx = undefined>(
   config: ParamConfig<C>,
   keyFn?: KeyFn<Ctx>,
+  options: QueryParamsOptions = {},
 ): QueryParams<C, Ctx> {
   const names = Object.keys(config) as (keyof C & string)[];
 
-  function isDefault<K extends keyof C>(name: K, value: C[K]): boolean {
-    return JSON.stringify(value) === JSON.stringify(config[name].default);
+  // A mistake in the config, not something to survive: fail when the config is created, which is when
+  // the module loads - so on the very first run, whatever the state of the url is.
+  const usedBy = new Map<string, string>();
+  for (const name of names) {
+    const key = config[name].getParam ?? name;
+    if (key === "") {
+      throw new Error(`queryParams: param "${name}" has an empty getParam - the key in the url can't be empty`);
+    }
+    const other = usedBy.get(key);
+    if (other !== undefined) {
+      throw new Error(
+        `queryParams: params "${other}" and "${name}" use the same key in the url: "${key}" - give them different getParam`,
+      );
+    }
+    usedBy.set(key, name);
+  }
+
+  // "Is this value the default?" is answered by comparing what would go to the url:
+  // encode(value) === encode(default). It works for any type (Set, Map, Date, objects with keys
+  // in another order) because it is exactly the question: "would it produce the same url".
+  // Defaults are encoded once, here.
+  const encodedDefault = {} as Record<keyof C, string>;
+  for (const name of names) {
+    encodedDefault[name] = config[name].encode(config[name].default);
   }
 
   function urlKey(name: keyof C, ctx: Ctx): string {
@@ -231,23 +326,66 @@ export default function createQueryParams<C extends Record<string, unknown>, Ctx
     return names.map((name) => urlKey(name, ctx));
   }
 
-  function separate(search: SearchInput, ctx: Ctx): ReadableURLSearchParams {
-    return new ReadableURLSearchParams(
-      mergeURLSearchParams(new URLSearchParams(), urlKeys(ctx), extractSearchParams(search)),
-    );
-  }
-
-  function remove(search: SearchInput, ctx: Ctx): ReadableURLSearchParams {
-    const next = extractSearchParams(search);
-    urlKeys(ctx).forEach((key) => next.delete(key));
-    return next;
-  }
-
   // Last decoded value of every url key. While the raw string in the url stays the same, decode()
   // returns THE SAME value (the same array / object, not an equal copy), so React sees no change:
   // useEffect(..., [params.tags]) does not run because some other key of the url changed.
   // Treat decoded values as read only.
   const decoded = new Map<string, { raw: string; value: unknown }>();
+
+  function separate(search: SearchInput, ctx: Ctx): ReadableURLSearchParams {
+    const all = extractSearchParams(search);
+    const result = new ReadableURLSearchParams();
+    // in the order of the config, like everything the library writes
+    for (const key of urlKeys(ctx)) {
+      all.getAll(key).forEach((value) => result.append(key, value));
+    }
+    return result;
+  }
+
+  /**
+   * ONE STATE = ONE URL. Puts the governed keys in the order in which the params are defined in the
+   * config, whatever the order in which they were set (the user touching "radio" before "text"
+   * must not give a different url than "text" before "radio").
+   * The governed keys stay together at the place of the first of them, foreign keys keep their places.
+   */
+  function inConfigOrder(params: ReadableURLSearchParams, ctx: Ctx): ReadableURLSearchParams {
+    const keys = urlKeys(ctx);
+    const governed = new Set(keys);
+    const entries = [...params.entries()];
+    const first = entries.findIndex(([key]) => governed.has(key));
+
+    if (first === -1) {
+      return params;
+    }
+
+    const result = new ReadableURLSearchParams();
+    const foreign = (from: number, to: number) => {
+      for (const [key, value] of entries.slice(from, to)) {
+        if (!governed.has(key)) {
+          result.append(key, value);
+        }
+      }
+    };
+
+    foreign(0, first);
+    for (const key of keys) {
+      params.getAll(key).forEach((value) => result.append(key, value));
+    }
+    foreign(first, entries.length);
+
+    return result;
+  }
+
+  function remove(search: SearchInput, ctx: Ctx): ReadableURLSearchParams {
+    const next = extractSearchParams(search);
+    for (const key of urlKeys(ctx)) {
+      next.delete(key);
+      // these keys are going away (an instance of a component is removed): don't keep their decoded
+      // values forever. Only a cache: if a key is still used, it is decoded again on the next read.
+      decoded.delete(key);
+    }
+    return next;
+  }
 
   function decode(search: SearchInput, ctx: Ctx): C {
     const params = extractSearchParams(search);
@@ -261,7 +399,15 @@ export default function createQueryParams<C extends Record<string, unknown>, Ctx
       }
       let hit = decoded.get(key);
       if (!hit || hit.raw !== raw) {
-        hit = { raw, value: config[name].decode(raw) };
+        // The url is user input: a decode which throws must not crash the page (in React this runs
+        // during render). Fall back to the default, once per raw value.
+        let value: C[typeof name] = config[name].default;
+        try {
+          value = config[name].decode(raw);
+        } catch (error) {
+          options.onError?.(name, raw, error);
+        }
+        hit = { raw, value };
         decoded.set(key, hit);
       }
       result[name] = hit.value as C[typeof name];
@@ -273,7 +419,7 @@ export default function createQueryParams<C extends Record<string, unknown>, Ctx
     const all = decode(search, ctx);
     const result: Partial<C> = {};
     for (const name of names) {
-      if (!isDefault(name, all[name])) {
+      if (config[name].encode(all[name]) !== encodedDefault[name]) {
         result[name] = all[name];
       }
     }
@@ -288,15 +434,30 @@ export default function createQueryParams<C extends Record<string, unknown>, Ctx
         continue;
       }
       const key = urlKey(name, ctx);
-      if (value === null || isDefault(name, value)) {
-        next.delete(key);
+      const encoded = value === null ? null : config[name].encode(value as C[typeof name]);
+      if (encoded === null || encoded === encodedDefault[name]) {
+        next.delete(key); // default is not written to the url
       } else {
-        next.set(key, config[name].encode(value));
+        next.set(key, encoded);
       }
     }
-    return next;
+    return inConfigOrder(next, ctx);
+  }
+
+  function historyMode(before: SearchInput, after: SearchInput, ctx: Ctx): "replace" | "push" {
+    const from = extractSearchParams(before);
+    const to = extractSearchParams(after);
+    for (const name of names) {
+      if (config[name].history === "push") {
+        const key = urlKey(name, ctx);
+        if (from.get(key) !== to.get(key)) {
+          return "push";
+        }
+      }
+    }
+    return "replace";
   }
 
   // inside ctx is always passed on; whether the caller has to give it is decided by the types (CtxArg)
-  return { urlKey, urlKeys, separate, remove, decode, diff, apply } as unknown as QueryParams<C, Ctx>;
+  return { urlKey, urlKeys, separate, remove, decode, diff, apply, historyMode } as unknown as QueryParams<C, Ctx>;
 }

@@ -33,7 +33,7 @@ for (const flavour of flavours) {
       await expect(three.getByTestId("checkboxB")).not.toBeChecked();
       await expectDump(three, {
         params: { text: "cccc", radio: "radio2", multiSelect: ["item2"], checkboxA: true, checkboxB: false },
-        path: "c1-3=1&c2-3=0&m-3=item2&r-3=radio2&t-3=cccc",
+        path: "t-3=cccc&r-3=radio2&m-3=item2&c1-3=1&c2-3=0",
       });
     });
 
@@ -122,7 +122,7 @@ for (const flavour of flavours) {
           checkboxA: true,
           checkboxB: false,
         },
-        path: "c1-1=1&c2-1=0&m-1=item1,item3&r-1=radio2&t-1=https://github.com/a/b,c:d",
+        path: "t-1=https://github.com/a/b,c:d&r-1=radio2&m-1=item1,item3&c1-1=1&c2-1=0",
       });
       await expectDump(page.getByTestId("item-3"), { params: { ...defaults, text: "cccc" }, path: "t-3=cccc" });
       // readable in the url
@@ -133,11 +133,11 @@ for (const flavour of flavours) {
       await page.getByTestId("example-b").click();
       await expectDump(page.getByTestId("item-1"), {
         params: { text: "hello", radio: "radio3", multiSelect: ["item2", "item4"], checkboxA: false, checkboxB: true },
-        path: "m-1=item2,item4&r-1=radio3&t-1=hello",
+        path: "t-1=hello&r-1=radio3&m-1=item2,item4",
       });
       await expectDump(page.getByTestId("item-3"), {
         params: { text: "dddd", radio: "radio2", multiSelect: ["item1", "item3"], checkboxA: true, checkboxB: false },
-        path: "c1-3=1&c2-3=0&m-3=item1,item3&r-3=radio2&t-3=dddd",
+        path: "t-3=dddd&r-3=radio2&m-3=item1,item3&c1-3=1&c2-3=0",
       });
 
       await page.getByTestId("off").click();

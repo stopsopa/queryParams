@@ -21,12 +21,22 @@ function fakeWindow(search = "") {
   };
   update(`/page${search}#h`);
 
+  // urls of the entries of the history, the last one is the current one
+  const entries = [location.href];
+
   const window = {
     location,
+    entries,
     history: {
       state: null,
-      replaceState: (_state: unknown, _title: string, url: string) => update(url),
-      pushState: (_state: unknown, _title: string, url: string) => update(url),
+      replaceState: (_state: unknown, _title: string, url: string) => {
+        update(url);
+        entries[entries.length - 1] = location.href;
+      },
+      pushState: (_state: unknown, _title: string, url: string) => {
+        update(url);
+        entries.push(location.href);
+      },
     },
     addEventListener: target.addEventListener.bind(target),
     removeEventListener: target.removeEventListener.bind(target),
@@ -147,6 +157,38 @@ describe("locationStore", () => {
     two.remove();
     assert.strictEqual(window.location.search, "?x=1&t=abc&t-1=a");
     assert.deepStrictEqual(calls, ["two", "one", "two"]);
+  });
+
+  it('history: "replace" by default, "push" only when a param defined with it changes', () => {
+    const qp = createQueryParams({
+      text: { ...def, getParam: "t" },
+      page: { default: 1, getParam: "p", history: "push", encode: String, decode: Number },
+    });
+    const store = createLocationStore(qp);
+    const search = () => window.entries.map((url) => new URL(url).search);
+
+    store.setParam("text", "a");
+    store.setParam("text", "ab");
+    assert.deepStrictEqual(search(), ["?x=1&t=ab"], "typing replaces the entry");
+
+    store.setParam("page", 2);
+    assert.deepStrictEqual(search(), ["?x=1&t=ab", "?x=1&t=ab&p=2"], "page adds an entry");
+
+    store.setParam("page", 2);
+    assert.strictEqual(window.entries.length, 2, "the same value: nothing is written");
+
+    store.setParam("text", "abc");
+    assert.strictEqual(window.entries.length, 2, "text again: replace");
+
+    store.setParams({ text: "abcd", page: 3 });
+    assert.strictEqual(window.entries.length, 3, "several params, one of them with push: one new entry");
+    assert.strictEqual(window.location.search, "?x=1&t=abcd&p=3");
+
+    store.setParam("page", null);
+    assert.strictEqual(window.entries.length, 4, "back to default is a change too");
+
+    store.remove();
+    assert.strictEqual(window.entries.length, 4, "remove() replaces");
   });
 
   it("onLocationChange: once per change, also for popstate", () => {
