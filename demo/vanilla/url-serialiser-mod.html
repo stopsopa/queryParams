@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="../../favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>UrlSerialiser Mod Demo (native JS)</title>
+    <link rel="stylesheet" href="../../gcp-css.css" />
+    <link rel="stylesheet" href="../demo.css" />
+  </head>
+  <body>
+    <!--
+      No bundler, no framework: url-serialiser-mod.js is url-serialiser-mod.ts transpiled by esbuild (pnpm transpile)
+      and it imports the library from ../../queryparams/core/*.js as native ES modules.
+    -->
+    <nav class="qp-nav">
+      <h1>UrlSerialiser Mod Demo</h1>
+      <span class="qp-flavour">native JS</span>
+      <a href="./url-serialiser-mod.html" class="gcp-css secondary" data-testid="off">off</a>
+      <a href="../../" class="gcp-css secondary">up ..</a>
+      <a href="../react/url-serialiser-mod.html" class="gcp-css secondary" data-testid="other-flavour">the same in React</a>
+      <a href="?t-1=aaa&t-3=cccc" class="gcp-css secondary">1, 3 example</a>
+      <a
+        href="https://github.com/stopsopa/queryParams/blob/main/demo/vanilla/url-serialiser-mod.ts"
+        class="gcp-css secondary"
+        target="_blank"
+        >source</a
+      >
+    </nav>
+
+    <div class="qp-toolbar gcp-css">
+      <button type="button" data-testid="add">Add component</button>
+      <span data-testid="list"></span>
+    </div>
+
+    <div id="items"></div>
+
+    <!-- one instance of the component, __i__ is replaced with the index -->
+    <template id="item-template">
+      <div class="qp-item" data-testid="item-__i__">
+        <form class="gcp-css qp-form">
+          <div class="input-wrapper">
+            <input type="text" id="text-__i__" placeholder=" " data-testid="text" />
+            <label for="text-__i__">Text input #__i__</label>
+          </div>
+
+          <h2>Radio group</h2>
+          <div class="radio-wrapper">
+            <input type="radio" id="radio-radio1-__i__" name="radio-__i__" value="radio1" data-testid="radio-radio1" />
+            <label for="radio-radio1-__i__">radio1</label>
+            <input type="radio" id="radio-radio2-__i__" name="radio-__i__" value="radio2" data-testid="radio-radio2" />
+            <label for="radio-radio2-__i__">radio2</label>
+            <input type="radio" id="radio-radio3-__i__" name="radio-__i__" value="radio3" data-testid="radio-radio3" />
+            <label for="radio-radio3-__i__">radio3</label>
+          </div>
+
+          <h2>Multiple select</h2>
+          <div class="checkbox-wrapper">
+            <input type="checkbox" id="multi-item1-__i__" value="item1" data-multi data-testid="multi-item1" />
+            <label for="multi-item1-__i__">item1</label>
+            <input type="checkbox" id="multi-item2-__i__" value="item2" data-multi data-testid="multi-item2" />
+            <label for="multi-item2-__i__">item2</label>
+            <input type="checkbox" id="multi-item3-__i__" value="item3" data-multi data-testid="multi-item3" />
+            <label for="multi-item3-__i__">item3</label>
+            <input type="checkbox" id="multi-item4-__i__" value="item4" data-multi data-testid="multi-item4" />
+            <label for="multi-item4-__i__">item4</label>
+          </div>
+
+          <h2>Checkboxes</h2>
+          <div class="checkbox-wrapper">
+            <input type="checkbox" id="checkboxA-__i__" data-testid="checkboxA" />
+            <label for="checkboxA-__i__">Checkbox A (default: off)</label>
+            <input type="checkbox" id="checkboxB-__i__" data-testid="checkboxB" />
+            <label for="checkboxB-__i__">Checkbox B (default: on)</label>
+          </div>
+
+          <div class="qp-toolbar">
+            <button type="button" data-testid="reconfigure">Reconfigure #__i__</button>
+            <button type="button" class="secondary" data-testid="delete">Delete #__i__</button>
+          </div>
+        </form>
+
+        <pre class="qp-dump" data-testid="dump"></pre>
+      </div>
+    </template>
+
+    <script type="module" src="./url-serialiser-mod.js"></script>
+  </body>
+</html>

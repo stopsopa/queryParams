@@ -1,57 +1,104 @@
-# queryParams: design plan
+# queryParams: design of this repository
 
 Home base for a JavaScript library that stores structured, typed data in the URL query string.
-Repository: `git@github.com:stopsopa/queryParams.git`.
+Repository: `git@github.com:stopsopa/queryParams.git`. Published demos: `https://stopsopa.github.io/queryParams/`.
 
 This file is the single place where the design of this project is collected. Update it when a decision changes.
 
-Status: **plan only, nothing is implemented yet.** Open decisions are listed in section 11.
+Status: **implemented** (sections 1-10 describe what is in the repository). Remaining manual steps and
+open decisions: section 11.
 
 ## 1. Goal
 
-- The library already exists, but it lives inside the demo app of another repository
-  (`select-component/vite-project/src/pages/`), so it cannot be reused or refactored cleanly.
-- This repository becomes its home: library source, demos, tests and the published demo site.
+- The library used to live inside the demo app of another repository
+  (`select-component/vite-project/src/pages/`), so it could not be reused or refactored cleanly.
+- This repository is its home: library source, demos, tests and the published demo site.
 - Two flavours of the same library:
-  - **TypeScript / vanilla**: framework-free. After transpiling to plain JS it can be loaded
-    directly in a browser as a native ES module, or imported through a bundler.
+  - **TypeScript / native JS**: framework-free. Transpiled to plain JS it is loaded directly in a browser
+    as native ES modules, or imported through a bundler.
   - **React**: the same behaviour exposed as hooks.
-- Two canonical demos, each built in both flavours (4 demo pages in total), linked from one homepage.
+- Two canonical demos, each in both flavours (4 demo pages), linked from one homepage.
 - Demos are built and published by GitHub Actions (GitHub Pages).
 - Playwright tests cover the demos.
-- Tooling: pnpm, Vite (already scaffolded), esbuild for the vanilla transpile, gcp-css for styling.
+- Tooling: pnpm, Vite, esbuild for the native JS transpile, gcp-css for styling.
 
-## 2. Where the code comes from
+## 2. Central rule: `queryparams/` is the library, the skill and the source of truth
 
-Source project: `__linked/STOPSOPA__select-component/vite-project/` (`__linked/` is a gitignored
-symlink folder, restored with `ai linkrepo restore __linked.json`).
+`queryparams/` in the root of the repository:
 
-The two canonical demos are the last two links of its `src/App.tsx`:
+- contains **every file that is part of the library and nothing else**: no demos, no tests, no build
+  scripts, no configs, no CSS;
+- is a **skill**: `queryparams/SKILL.md` + the library files. The directory name equals the skill name,
+  so it can be installed as a skill by copying it. `.agents/skills/queryparams` is a relative symlink
+  to it, so agents working in this repository find the skill too;
+- is the **single source of truth**: demos, unit tests, the Vite build and the published site all use
+  the files from this directory. There is no second copy of the library anywhere in the repository
+  (`dist/` is a build output);
+- is **self-contained**: its files import only each other and `react` (React flavour). No imports
+  reaching outside, no `react-router-dom`. Copying the directory into another project is enough to use it;
+- demos, tests and scripts import from `queryparams/`, never the other way round.
 
-| Demo                   | Route                 | Component                                          |
-| ---------------------- | --------------------- | -------------------------------------------------- |
-| UrlSerialiser Demo     | `/url-serialiser`     | `src/pages/UrlSerialiser.tsx`                      |
-| UrlSerialiser Mod Demo | `/url-serialiser-mod` | `src/pages/params/ModURLSearchParamsComponent.tsx` |
+Because of this the pnpm package (Vite, configs, demos, tests) lives in the repository root and
+`queryparams/` is one of its directories. That makes the same files reachable from everywhere with plain
+relative paths:
 
-Ingredients behind them:
+| Consumer                    | How it reaches the library                                                   |
+| --------------------------- | ---------------------------------------------------------------------------- |
+| React demos (Vite)          | `import ... from "../../queryparams/react/modURLSearchParams.ts"`            |
+| native JS demos (browser)   | `import ... from "../../queryparams/core/queryParams.js"` (native ESM)        |
+| unit tests (`node --test`)  | `import ... from "../queryparams/core/queryParams.ts"`                       |
+| published site              | `dist/queryparams/` is a 1:1 copy, same relative paths as in the repository  |
 
-| File (under `src/pages/`)             | Role                                                                                                    | Used by  | Depends on React |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------- | -------- | ---------------- |
-| `createUseQueryParams.tsx`            | hook factory: `config -> useQueryParams(urlInput)`; returns `params`, `diff`, `setParam`, `setParams`   | Demo 1   | yes              |
-| `params/modURLSearchParams.ts`        | hook factory with short URL keys (`getParam`) and a key function for indexed/repeated components        | Demo 2   | yes              |
-| `params/toolsURLSearchParams.ts`      | pure helpers: merge, clone, normalize, compare, sort, sync of `URLSearchParams`                         | Demo 2   | no               |
-| `params/toolsURLSearchParams.test.ts` | `node:test` unit tests for the helpers                                                                  | -        | no               |
-| `params/skill.md`                     | short prompt describing how to use the pattern                                                          | -        | -                |
+### 2.1 Content of `queryparams/`
 
-Also relevant from the source project: `main.tsx` (BrowserRouter with computed basename, optional
-StrictMode toggle), `vite.config.ts` (`base: "./"`), `App.e2e.ts` (Playwright style used there).
+```
+queryparams/
+  SKILL.md                      how to use the library, for AI agents, by example
+  core/                         framework-free, no React, no DOM beyond URLSearchParams / history
+    queryParams.ts              pure logic: config -> urlKey(s), separate, decode, diff, apply; extractSearchParams
+    locationStore.ts            browser binding: store (get / set / subscribe), navigate, onLocationChange
+    toolsURLSearchParams.ts     helpers: merge, sync, compare, normalize, sort, clone
+    *.js                        the three files above transpiled by esbuild - GENERATED and COMMITTED
+  react/
+    modURLSearchParams.ts       hook factory, the url is the state, writes through injected navigate
+    createUseQueryParams.ts     hook factory, returns next URLSearchParams, caller writes it
+```
 
-Present in the same folder but **not** used by the two canonical demos, so not ported for now:
-`createUrlObject.tsx` (`queryApply`), `useUrlGet.ts` (per-key hook with serializers), `namesSource.ts`.
+- `core/*.js` are committed on purpose: they are the native JS flavour of the library and a copied skill
+  must work in a browser without a build step. CI fails when they are out of date (`pnpm transpile:check`).
+- Both React files are thin wrappers over `core/queryParams.ts`; their public API is the same as in the
+  source project (same names, arguments, return values).
 
-## 3. How the existing library works (what must be preserved)
+### 2.2 `SKILL.md`
 
-A config object describes every value kept in the URL:
+- Audience: an AI agent. It explains by example: which files to copy for which kind of project,
+  the config (`default`, `getParam`, `encode`, `decode`), native JS usage, both React hooks, the pattern
+  for many instances of one component, core functions with inputs and outputs, and a "do not" list.
+- Its examples follow the tested demos and were typechecked / executed when written. When the API
+  changes, update `SKILL.md` in the same change. If `SKILL.md` and the code disagree, the code wins.
+
+## 3. Where the code came from
+
+Source project: `__linked/STOPSOPA__select-component/vite-project/` (`__linked/` is a gitignored symlink
+folder, restored with `ai linkrepo restore __linked.json`). The two canonical demos are the last two
+links of its `src/App.tsx`.
+
+| Source file (under `src/pages/`)       | Here                                                                         |
+| -------------------------------------- | ---------------------------------------------------------------------------- |
+| `UrlSerialiser.tsx`                    | `demo/react/UrlSerialiser.tsx` + `demo/vanilla/url-serialiser.{html,ts}`     |
+| `params/ModURLSearchParamsComponent.tsx` | `demo/react/ModURLSearchParamsComponent.tsx` + `demo/vanilla/url-serialiser-mod.{html,ts}` |
+| `createUseQueryParams.tsx`             | `queryparams/react/createUseQueryParams.ts` (logic moved to core)            |
+| `params/modURLSearchParams.ts`         | `queryparams/react/modURLSearchParams.ts` (logic moved to core)              |
+| `params/toolsURLSearchParams.ts`       | `queryparams/core/toolsURLSearchParams.ts` (unchanged)                       |
+| `params/toolsURLSearchParams.test.ts`  | `tests/toolsURLSearchParams.test.ts`                                         |
+| `params/skill.md`                      | seed for `queryparams/SKILL.md`                                              |
+
+Not ported, because the two canonical demos do not use them: `createUrlObject.tsx` (`queryApply`),
+`useUrlGet.ts` (per-key hook with serializers), `namesSource.ts`.
+
+## 4. Behaviour of the library
+
+A config describes every value kept in the URL:
 
 ```ts
 {
@@ -62,281 +109,184 @@ A config object describes every value kept in the URL:
 
 - `default`: value used when the key is absent from the URL. Its type is the type of the param.
 - `encode` / `decode`: value to string and back.
-- `getParam` (Mod variant only): the short key used in the URL.
-- **Default elision**: setting a value equal to its default removes the key from the URL
-  (compared with `JSON.stringify`). The URL stays short; `params` still returns the default.
+- `getParam`: the key used in the URL (optional in core: falls back to the name of the param).
+- **Default elision**: a value equal to its default (compared with `JSON.stringify`) is removed from the URL.
 - **Foreign keys are left untouched**: only keys governed by the config are read or written.
+- **Key function**: `(key, ctx) => string` builds the final URL key, e.g. `` (key, i) => `${key}-${i}` ``
+  gives `t-1`, `c1-1`, `t-3`. Many instances of one component, each with its own slice of the URL.
+- `null` as a value resets a param to its default.
 
-Variant 1, `createUseQueryParams(config)` (Demo 1):
+Flavours on top of the same core:
 
-- `useQueryParams(urlInput)` accepts a full URL, a path, `?a=b`, `a=b` or a `URLSearchParams`.
-- Keeps its own state copy; `setParam` / `setParams` return the next `URLSearchParams`.
-  It does not write to the URL itself, the caller pushes the result to the router.
-- Also returns `diff`: only the keys whose value differs from the default.
+| API                                         | Where is the state           | Who writes the URL                              |
+| ------------------------------------------- | ---------------------------- | ----------------------------------------------- |
+| `core`: `createQueryParams(config, keyFn?)` | nowhere, pure functions      | caller                                          |
+| `core`: `createLocationStore(qp, ctx?)`     | the URL                      | the store (`history.replaceState`)              |
+| `react`: `modURLSearchParams(config, keyFn?)` | the URL                    | the hook, through injected `navigate`           |
+| `react`: `createUseQueryParams(config)`     | local state synced from the URL input | caller (hook returns next `URLSearchParams`) |
 
-Variant 2, `modURLSearchParams(config, keyFn)` (Demo 2):
-
-- `keyFn(key, ctx)` builds the final URL key, e.g. `` (key, i) => `${key}-${i}` `` gives `t-1`, `r-1`, `t-3`.
-  That allows many instances of the same component on one page, each with its own slice of the URL.
-- `separateIndexedSearchParams(search, ctx)`: extracts only the keys governed by this config for that `ctx`.
-- `useQueryParams(search, navigate, ctx)`: no local state, the URL is the state. `setParam` / `setParams`
-  read the live `window.location.search`, compute the next query and call the injected `navigate`
-  with `{ replace: true }`. `setParams` changes several keys in one navigation (one render).
-- The demo shows the performance pattern: parent passes each child only its own slice of the query string,
-  children are wrapped in `React.memo`, callbacks are stable (`useCallback`).
-
-## 4. Target architecture
-
-One framework-free core, two thin public flavours on top of it.
-
-```
-lib/core    pure TypeScript, no React, no DOM beyond URLSearchParams/history
-   ^   ^
-   |   +---- lib/react    hooks; same public API as today
-   |
- vanilla pages load the transpiled core directly as native ESM
-```
-
-### 4.1 Core (`lib/core/`)
-
-- `toolsURLSearchParams.ts`: moved as is, with its tests.
-- `queryParams.ts`: the logic that is today duplicated inside the two hooks, as pure functions:
-  - config types (`ParamDef`, inference of value types from `default`),
-  - `separate(search, ctx)`: governed keys only (today `separateIndexedSearchParams`),
-  - `decode(search, ctx) -> params`: defaults filled in,
-  - `diff(search, ctx)`: only non-default values,
-  - `apply(search, updates, ctx) -> URLSearchParams`: with default elision, foreign keys kept,
-  - `extractSearchParams(input)`: URL / path / query string / `URLSearchParams` to `URLSearchParams`.
-- `locationStore.ts`: the browser binding the vanilla flavour needs in place of React state:
-  - reads `window.location.search`, writes with `history.replaceState`,
-  - `getParams()`, `setParam()`, `setParams()`, `subscribe(listener)`, `destroy()`,
-  - notifies on its own writes and on `popstate`.
-
-### 4.2 React (`lib/react/`)
-
-- `modURLSearchParams.ts` and `createUseQueryParams.ts`: public API unchanged
-  (same names, same arguments, same return values), bodies delegate to the core.
-- The router stays injected (`navigate` argument). The library itself does not import `react-router-dom`.
-
-### 4.3 Rule for both flavours
-
-Same config object, same URL format, same behaviour. A URL produced by a React demo must open
-in the matching vanilla demo with the same state, and the other way round. The Playwright suite checks it.
-
-### 4.4 `lib/` is a dedicated, library-only directory
-
-- Every file that is part of the library lives in `queryparams/lib/`, and nothing else lives there:
-  no demos, no tests, no build scripts, no configs, no demo CSS.
-- Allowed content: library sources (`.ts`), their transpiled `.js` siblings (they are the
-  vanilla flavour of the library), and `SKILL.md`.
-- The directory must be self-contained: files in `lib/` import only from `lib/` and from `react`
-  (React flavour only). No imports reaching outside (`../demo`, `../scripts`), no `react-router-dom`.
-  Copying the directory into another project must be enough to use the library.
-- Demos, tests and scripts import from `lib/`, never the other way round.
-
-### 4.5 `lib/` is also a skill
-
-- The repository owner will create `lib/SKILL.md`. All libraries in `lib/` are part of that skill,
-  so the directory can be installed as a skill as it is.
-- Audience of the skill is an AI agent: it has to explain how to use the library, ideally by example.
-  Consequences for the design of `lib/`:
-  - few files with clear names, one obvious entry point per flavour,
-  - each public function documented at its definition (short comment + usage snippet),
-  - the two canonical demos are the reference examples: the skill shows the config definition
-    (`default`, `getParam`, `encode`, `decode`), the factory call, the use in a component
-    (`useQueryParams(search, navigate, i)`, `setParam`, `setParams`) and the vanilla equivalent,
-  - examples in the skill must be copies of code that is tested here (taken from the demos),
-    so they cannot drift from the real API,
-  - the skill tells the agent which files to copy for which flavour
-    (vanilla: `core/*.js` or `core/*.ts`; React: `core/*.ts` + `react/*.ts`).
-- Seed for its content: `params/skill.md` from the source project (section 2).
+Rule for both flavours: same config, same URL format, same behaviour. A URL produced by a React demo
+opens in the matching native JS demo with the same state and the other way round (covered by Playwright).
 
 ## 5. Repository layout
 
-The Vite scaffold already sits in `queryparams/`; that folder is the single pnpm package.
-
 ```
-/                                   repository root
+/
   PLAN.md                           this file
-  README.md                         what the library is, links to the published demos
+  README.md
+  queryparams/                      THE LIBRARY + SKILL.md, see section 2
+  .agents/skills/queryparams        symlink -> ../../queryparams
+  index.html                        homepage: links to the 4 demos (Vite entry)
+  gcp-css.css                       local copy from the gcp-css skill
+  demo/
+    demo.css                        layout of the demos and the homepage
+    vanilla/
+      url-serialiser.html           <script type="module" src="./url-serialiser.js">
+      url-serialiser.ts             (.js next to it is generated, gitignored)
+      url-serialiser-mod.html
+      url-serialiser-mod.ts
+    react/
+      mount.tsx                     shared bootstrap: BrowserRouter, css, StrictMode toggle
+      url-serialiser.html           Vite entry
+      url-serialiser.main.tsx
+      UrlSerialiser.tsx
+      url-serialiser-mod.html       Vite entry
+      url-serialiser-mod.main.tsx
+      ModURLSearchParamsComponent.tsx
+  tests/                            unit tests (node --test)
+    queryParams.test.ts
+    toolsURLSearchParams.test.ts
+  e2e/                              Playwright
+    lib.ts, home.e2e.ts, url-serialiser.e2e.ts, url-serialiser-mod.e2e.ts
+  scripts/
+    transpile.ts                    esbuild, section 6.1
+    assemble.ts                     copies non-Vite files to dist/, section 6.3
+  .github/workflows/tests.yml, pages.yml
+  package.json, pnpm-lock.yaml, pnpm-workspace.yaml
+  vite.config.ts, tsconfig*.json, eslint.config.js, playwright.config.ts
+  public/favicon.svg
   __linked.json, __linked/          links to source repositories (gitignored folder)
-  .github/workflows/
-    tests.yml                       unit + Playwright on push / PR
-    pages.yml                       build and deploy the demo site from main
-  queryparams/
-    package.json, pnpm-lock.yaml
-    vite.config.ts, tsconfig*.json, playwright.config.ts
-    index.html                      homepage: links to the 4 demos, source, test report
-    gcp-css.css                     local copy from the gcp-css skill
-    lib/                            THE LIBRARY AND NOTHING ELSE, see section 4.4
-      SKILL.md                      written by the repository owner, see section 4.5
-      core/
-        toolsURLSearchParams.ts     (+ generated toolsURLSearchParams.js)
-        queryParams.ts              (+ generated queryParams.js)
-        locationStore.ts            (+ generated locationStore.js)
-      react/
-        modURLSearchParams.ts
-        createUseQueryParams.ts
-    tests/
-      toolsURLSearchParams.test.ts  unit tests live outside lib/
-      queryParams.test.ts
-    demo/
-      vanilla/
-        url-serialiser.html         <script type="module" src="./url-serialiser.js">
-        url-serialiser.ts
-        url-serialiser-mod.html
-        url-serialiser-mod.ts
-      react/
-        url-serialiser.html         Vite entry
-        url-serialiser.main.tsx
-        UrlSerialiser.tsx
-        url-serialiser-mod.html     Vite entry
-        url-serialiser-mod.main.tsx
-        ModURLSearchParamsComponent.tsx
-    e2e/
-      url-serialiser.e2e.ts
-      url-serialiser-mod.e2e.ts
-    scripts/
-      transpile.ts                  esbuild, see section 6
 ```
-
-The scaffold leftovers (`src/App.tsx`, `src/assets/*`, `public/icons.svg`, `package-lock.json`) are removed.
 
 ## 6. Build
 
-### 6.1 Vanilla flavour: esbuild, file by file, no bundling
+### 6.1 Native JS flavour: esbuild, file by file, no bundling (`scripts/transpile.ts`)
 
-- Input: `lib/core/**/*.ts` and `demo/vanilla/**/*.ts` (tests are not in these directories).
-- Output: a `.js` file **right next to each `.ts` file** (`queryParams.ts` -> `queryParams.js`), ES module format.
+- Input: `queryparams/core/*.ts` and `demo/vanilla/*.ts`.
+- Output: a `.js` file **right next to each `.ts` file**, ES module format, with a "GENERATED" header.
 - No bundling: every file stays a separate module and the browser resolves the imports itself.
-- Vanilla HTML pages load them with native ESM: `<script type="module" src="./url-serialiser.js">`.
+- HTML pages load them with native ESM: `<script type="module" src="./url-serialiser.js">`.
   No bundler, no import map, no framework on these pages.
-- Import specifiers: the sources import with the `.ts` extension (needed by `node --test` with type
-  stripping and allowed by `allowImportingTsExtensions`). esbuild without bundling does not rewrite
-  specifiers, so `scripts/transpile.ts` rewrites relative `./x.ts` to `./x.js` in the output.
-- Core files must stay within erasable TypeScript syntax (`erasableSyntaxOnly` is already on).
-- Scripts: `pnpm transpile` (once), `pnpm transpile:watch`.
+- Import specifiers: sources import with the `.ts` extension (needed by `node --test` type stripping,
+  allowed by `allowImportingTsExtensions`). esbuild without bundling does not rewrite specifiers,
+  so the script rewrites relative `./x.ts` to `./x.js` in the output.
+- Core files stay within erasable TypeScript syntax (`erasableSyntaxOnly`).
+- `pnpm transpile` (once), `pnpm transpile:watch`, `pnpm transpile:check` (CI: fail if stale).
+- In git: `queryparams/core/*.js` committed, `demo/vanilla/*.js` gitignored.
 
 ### 6.2 React flavour: Vite
 
-- Vite multi-page build. Entries: `index.html`, `demo/react/url-serialiser.html`,
+- Multi-page build. Entries: `index.html`, `demo/react/url-serialiser.html`,
   `demo/react/url-serialiser-mod.html`. `base: "./"` so the site works under `/queryParams/` on GitHub Pages.
 - Each React demo is its own HTML page instead of a route of a single-page app. A single-page app with
   `BrowserRouter` breaks on GitHub Pages when a deep link is opened or refreshed (404), and these demos
   are all about shareable URLs. `HashRouter` is not an option: the state has to be in `location.search`.
-- `react-router-dom` is still used inside each page (`BrowserRouter`, `useLocation`, `useNavigate`),
-  so the demos keep showing the real integration: `useQueryParams(location.search, navigate, i)`.
-- The StrictMode toggle from the source `main.tsx` is kept.
+- `react-router-dom` is used inside each page only as the source of `location` / `navigate`
+  (`BrowserRouter` without routes), the same way the library is used in a real application.
+- `<BrowserRouter useTransitions={false}>`: by default react-router 7 updates the location inside
+  `React.startTransition()`, which delays the value of controlled inputs bound to the URL
+  (control reverts for a moment, caret jumps). Documented in `SKILL.md` too.
+- StrictMode toggle from the source project is kept (`?strict`, `enableStrictMode()`).
 
-### 6.3 Site assembly
+### 6.3 Site assembly (`scripts/assemble.ts`)
 
-`pnpm build` = transpile + `vite build` + copy of the vanilla pages, their `.js` files, `lib/core/**/*.js`
-and `gcp-css.css` into `dist/` **at the same relative paths as in the source tree**. Relative imports
-therefore work the same locally and on GitHub Pages:
+`pnpm build` = transpile + `tsc -b` + `vite build` + assemble. Assemble copies to `dist/`, as they are
+and **at the same relative paths as in the repository**: `queryparams/` (whole directory),
+`demo/vanilla/*.html` + `*.js`, `gcp-css.css`, `demo/demo.css`.
 
 ```
 dist/
-  index.html
-  gcp-css.css
-  lib/core/*.js
-  demo/vanilla/*.html, *.js
+  index.html, favicon.svg, gcp-css.css
+  assets/*                          Vite bundles (React demos, homepage css)
+  demo/demo.css
   demo/react/*.html
-  assets/*                          Vite bundles
+  demo/vanilla/*.html, *.js
+  queryparams/**                    the library as it is, SKILL.md included
 ```
 
 ### 6.4 Local development
 
-- `pnpm dev`: `transpile:watch` + Vite dev server together. Vite serves the React pages with HMR and
-  the vanilla pages as plain files.
-- `pnpm preview`: serves the built `dist/`, exactly what GitHub Pages will serve.
+- `pnpm dev`: transpile watch + Vite dev server. React pages with HMR, native JS pages served as files.
+- `pnpm preview`: serves the built `dist/` on port 4173, exactly what GitHub Pages serves.
 
 ## 7. Demos
 
-Homepage `index.html` (gcp-css, plain HTML):
+Homepage `index.html`:
 
-| Demo                   | React                               | Vanilla                               |
-| ---------------------- | ----------------------------------- | ------------------------------------- |
-| UrlSerialiser Demo     | `demo/react/url-serialiser.html`    | `demo/vanilla/url-serialiser.html`    |
-| UrlSerialiser Mod Demo | `demo/react/url-serialiser-mod.html`| `demo/vanilla/url-serialiser-mod.html`|
+| Demo                   | React                                | Native JS                              |
+| ---------------------- | ------------------------------------ | -------------------------------------- |
+| UrlSerialiser Demo     | `demo/react/url-serialiser.html`     | `demo/vanilla/url-serialiser.html`     |
+| UrlSerialiser Mod Demo | `demo/react/url-serialiser-mod.html` | `demo/vanilla/url-serialiser-mod.html` |
 
 Every demo page has: `off` (same page without query string), `up ..` (homepage), a link to the other
-flavour of the same demo **carrying the current query string**, and `source` (GitHub link into this repository).
+flavour of the same demo carrying the current query string, an example preset, and `source`.
 
-**UrlSerialiser Demo**: one form (text, radio group, multiple select, two checkboxes) bound to the URL
-with full key names, next to a live dump of `params` and `diff`.
+- **UrlSerialiser Demo**: one form (text, radio group, multiple choice, two checkboxes) bound to the URL
+  with full key names, "Reconfigure" (`setParams`), "Reset to defaults" (`null`), dump of `params` and `diff`.
+  React: `createUseQueryParams`. Native JS: `createQueryParams` + `createLocationStore`.
+- **UrlSerialiser Mod Demo**: the same form repeated per index with short indexed keys
+  (`t-1`, `r-1`, `m-1`, `c1-1`, `c2-1`), "Add component", "Delete #i", "Reconfigure #i",
+  the `1, 3 example` preset, dump of `params` and the instance's own query slice.
+  React: `modURLSearchParams` with `React.memo` children. Native JS: one `createLocationStore(qp, i)` per instance.
 
-**UrlSerialiser Mod Demo**: a list of the same form repeated per index, short indexed keys
-(`t-1`, `r-1`, `m-1`, `c1-1`, `c2-1`), "Add", "Delete #i", "Reconfigure #i" (several params in one
-navigation), the `1, 3 example` preset link, and a dump of `params` and the instance's own query slice.
+Both flavours of a demo have the same markup, the same `data-testid`s and the same URL format.
 
-Vanilla versions are written by hand against `lib/core` (`locationStore`), with the same markup,
-the same `data-testid`s and the same URL format as the React versions.
+Changes made while porting:
 
-Things to fix while porting (present in the source today):
-
-- `UrlSerialiser.tsx` is half migrated: text and radio call `setParam(...)` without pushing the result
-  to the router, so the URL does not change; select and checkboxes do push it. All controls must update the URL.
-- It reads unrelated `page` / `filter` params; drop them or keep them only as a "foreign keys survive" example.
-- `source` links point to the `select-component` repository; point them here.
-- Styles are injected from a `useEffect` with hand-written `.url-ser-*` rules; replace with gcp-css plus a small layout stylesheet.
-- No `data-testid`s on the controls; add them.
+- `UrlSerialiser.tsx` was half migrated (text and radio did not write to the URL). All controls write now.
+- The unrelated `page` / `filter` reads were dropped; the `example` preset carries a `foreign=stays` key instead.
+- Styles injected from `useEffect` were replaced with gcp-css + `demo/demo.css`.
+- `<select multiple>` became a checkbox group (same `string[]` param): gcp-css has no multiple-select component.
+- `extractSearchParams` treated bare `a=b&c=d` as a path and returned nothing; fixed and unit tested.
+- Known, kept from the original: in the Mod demo the list of instances is derived from the keys in the URL,
+  so an instance whose values are all at default has no keys and disappears.
 
 ## 8. Styling: gcp-css
 
-- `gcp-css.css` is copied from the gcp-css skill into `queryparams/gcp-css.css` (one copy, never a remote URL),
-  with the comment at its top saying where it is loaded and how to find its users.
-- Vanilla pages and the homepage: `<link rel="stylesheet">`. React pages: `import` in the page entry.
+- `gcp-css.css` in the repository root is the single copy (from the gcp-css skill, never a remote URL).
+  The comment at its top says where it is loaded and how to find its users.
+- Native JS pages and the homepage: `<link rel="stylesheet">`. React pages: `import` in `demo/react/mount.tsx`.
 - Forms use the gcp-css structure: `form.gcp-css`, `input-wrapper` (control, then label, `placeholder=" "`),
   `radio-wrapper`, `checkbox-wrapper`, primary and `secondary` buttons, `<a class="gcp-css">` for navigation.
-- gcp-css has no component for `<select multiple>`; see open decision 11.4.
-- Only layout (two columns, the dump panel) gets project CSS. No custom borders, focus rings or label positioning.
+- Only layout gets project CSS (`demo/demo.css`). No custom borders, focus rings or label positioning.
 
 ## 9. Tests
 
-- **Unit** (`node --test`, no extra framework), in `tests/`, outside `lib/`: the existing
-  `toolsURLSearchParams.test.ts` plus new tests for `queryParams.ts` (decode, default elision, foreign keys kept, `keyFn`, `extractSearchParams` inputs).
-- **Playwright** (`@playwright/test`), run against the built site (`pnpm build` + `pnpm preview`), so the
-  vanilla pages are tested exactly as shipped (native ESM, no dev-server transforms).
-  - One spec per demo, executed for both flavours (parameterised by page URL): the flavours must behave the same.
-  - Scenarios: open with a preset query and check the controls; change each control and check the URL;
-    default value removes the key; foreign key survives; reload keeps the state;
-    Mod: add / delete / reconfigure, instances do not affect each other;
-    cross-flavour: URL produced in React opens with the same state in vanilla and back.
-  - Homepage: all four links work.
-- Scripts: `pnpm test` (unit), `pnpm e2e` (Playwright), `pnpm typecheck` (`tsc -b`), `pnpm lint`.
+- **Unit** (`pnpm test`, `node --test`, in `tests/`): helpers of `toolsURLSearchParams` and the core
+  (`extractSearchParams` inputs, decode, diff, separate, default elision, `null` / `undefined`,
+  foreign keys, key function).
+- **Playwright** (`pnpm e2e`, in `e2e/`), against the built site (`pnpm build` first, the config starts
+  `pnpm preview`), so native JS pages are tested exactly as shipped.
+  - One spec per demo, executed for both flavours. Scenarios: defaults, state restored from the URL,
+    every control writes to the URL, default removes the key, foreign key survives, `setParams`, reload,
+    Mod: add / delete / reconfigure and isolation of instances, cross-flavour (URL from one flavour opens
+    with the same state in the other).
+  - Homepage: all four links work; the library files are served from `queryparams/`.
+- `pnpm typecheck` (`tsc -b`), `pnpm lint`.
 
 ## 10. GitHub Actions
 
-- `tests.yml` (push, pull request): pnpm install, typecheck, lint, unit tests, build,
-  install Playwright browsers, e2e against `dist/`, upload the Playwright report as an artifact.
-- `pages.yml` (push to `main`, manual run): same build, then `actions/upload-pages-artifact` +
-  `actions/deploy-pages`. Published at `https://stopsopa.github.io/queryParams/`.
-  Requires Pages source set to "GitHub Actions" in the repository settings (one manual step).
-- Both workflows run with `working-directory: queryparams` and cache the pnpm store.
+- `tests.yml` (pull requests, pushes to branches other than `main`, reusable): install, `transpile:check`,
+  lint, unit tests, build, Playwright against `dist/`, upload of the Playwright report.
+- `pages.yml` (push to `main`, manual run): runs `tests.yml`, then builds and deploys `dist/` with
+  `actions/upload-pages-artifact` + `actions/deploy-pages`.
 
-## 11. Open decisions
+## 11. Remaining steps and open decisions
 
-1. **Package location.** Keep the package in `queryparams/` (as scaffolded, assumed in this plan),
-   or move everything to the repository root (shorter paths, simpler workflows)?
-2. **Transpiled `.js` files in git.** Since `lib/` is a skill that gets copied into other projects,
-   the plan now assumes `lib/core/*.js` **are committed** (the vanilla flavour must work without a build;
-   CI fails if they are out of date with the `.ts`). `demo/vanilla/*.js` stay gitignored and are generated.
-   Alternative: gitignore both and require a build step from whoever installs the skill.
-3. **Two variants or one.** `createUseQueryParams` (Demo 1) and `modURLSearchParams` (Demo 2) overlap heavily.
-   Plan assumes both public APIs are kept unchanged on top of the shared core. Alternative: Demo 1 becomes
-   the simple case of the Mod API (no `keyFn`) and `createUseQueryParams` is retired.
-4. **Multiple select under gcp-css.** Keep a native `<select multiple>` with minimal styling (closest to the
-   original demo), or show the same `string[]` param as a checkbox group in a `checkbox-wrapper`?
-5. **Distribution.** Publishing to npm (package name, entry points `.` and `./react`) is not part of this plan yet.
-6. **Names.** `modURLSearchParams`, `separateIndexedSearchParams`, `UrlSerialiser` are kept as they are for now.
-
-## 12. Implementation order
-
-1. Switch the scaffold to pnpm, add `react-router-dom`, `esbuild`, `@playwright/test`; remove scaffold leftovers.
-2. Move `toolsURLSearchParams.ts` into `lib/core/`, its tests into `tests/`; extract `lib/core/queryParams.ts` with unit tests.
-3. Port `lib/react/*` onto the core; port both React demos as Vite pages with gcp-css.
-4. `scripts/transpile.ts`, `locationStore.ts`, both vanilla demos.
-5. Homepage, build / site assembly, `preview`.
-6. Playwright specs for all four pages and the homepage.
-7. GitHub Actions: `tests.yml`, `pages.yml`; README.
-8. Owner writes `lib/SKILL.md`; examples in it are taken from the tested demos.
+1. **Manual, once**: repository Settings -> Pages -> Source: "GitHub Actions".
+2. **Two React APIs.** `createUseQueryParams` and `modURLSearchParams` are both kept on the shared core.
+   Possible later: retire `createUseQueryParams` (Demo 1 becomes the simple case of the Mod API).
+3. **Distribution.** Publishing to npm (package name, entry points) is not designed yet. Today the
+   library is distributed by copying `queryparams/` (as a skill or as files).
+4. **Names.** `modURLSearchParams`, `separateIndexedSearchParams`, `UrlSerialiser` are kept from the source project.
+5. **Not ported.** `useUrlGet.ts` and `createUrlObject.tsx` from the source project (section 3).
