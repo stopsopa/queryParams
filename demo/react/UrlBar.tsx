@@ -1,12 +1,12 @@
 import { useState } from "react";
-import { useLocation } from "react-router-dom";
+import { useLocationSearch } from "../../queryparams/react/useQueryParams.ts";
 
 /**
  * Current url of the page (what the library wrote to the address bar) at the very top of a demo,
  * in one line, with a button to copy it.
  */
 export default function UrlBar() {
-  useLocation(); // rerender on every url change
+  useLocationSearch(); // rerender on every url change
 
   const [copied, setCopied] = useState(false);
 

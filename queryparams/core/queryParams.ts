@@ -62,9 +62,6 @@ export type ParamUpdates<C> = { [K in keyof C]?: C[K] | null };
 
 export type SearchInput = string | URLSearchParams;
 
-/** function which writes the query string to the url, e.g. navigate from useNavigate() of react-router */
-export type Navigate = (to: { search: string }, options?: { replace?: boolean }) => void;
-
 // ─── extractSearchParams ─────────────────────────────────────────────────────
 
 /**
@@ -246,12 +243,28 @@ export default function createQueryParams<C extends Record<string, unknown>, Ctx
     return next;
   }
 
+  // Last decoded value of every url key. While the raw string in the url stays the same, decode()
+  // returns THE SAME value (the same array / object, not an equal copy), so React sees no change:
+  // useEffect(..., [params.tags]) does not run because some other key of the url changed.
+  // Treat decoded values as read only.
+  const decoded = new Map<string, { raw: string; value: unknown }>();
+
   function decode(search: SearchInput, ctx: Ctx): C {
     const params = extractSearchParams(search);
     const result = {} as C;
     for (const name of names) {
-      const raw = params.get(urlKey(name, ctx));
-      result[name] = raw !== null ? config[name].decode(raw) : config[name].default;
+      const key = urlKey(name, ctx);
+      const raw = params.get(key);
+      if (raw === null) {
+        result[name] = config[name].default;
+        continue;
+      }
+      let hit = decoded.get(key);
+      if (!hit || hit.raw !== raw) {
+        hit = { raw, value: config[name].decode(raw) };
+        decoded.set(key, hit);
+      }
+      result[name] = hit.value as C[typeof name];
     }
     return result;
   }

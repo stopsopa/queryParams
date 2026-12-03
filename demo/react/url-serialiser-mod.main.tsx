@@ -1,4 +1,4 @@
 import mount from "./mount.tsx";
-import ModURLSearchParamsComponent from "./ModURLSearchParamsComponent.tsx";
+import UrlSerialiserMod from "./UrlSerialiserMod.tsx";
 
-mount(<ModURLSearchParamsComponent />);
+mount(<UrlSerialiserMod />);

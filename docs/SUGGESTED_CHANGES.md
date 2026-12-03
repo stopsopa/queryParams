@@ -11,200 +11,39 @@ How to read it:
   from the source, not run.
 - "Breaking" says whether existing configs / callers would have to change.
 
-Already done and removed from this list: the type-only items (one shared `ParamDef` for every
-flavour with no annotations needed, and the index being required by TypeScript once a key function
-is used). They are covered by `tests/types.ts`.
+Already done and removed from this list:
+
+- the type-only items: one shared `ParamDef` for every flavour with no annotations needed, and the
+  index being required by TypeScript once a key function is used (`tests/types.ts`);
+- the React redesign: one hook which subscribes to the url instead of two hooks, one of them with its
+  own copy of the state. It removed both measured bugs of that copy (second `setParam` in one handler
+  losing the first; a write erasing url changes made by anything else), gave `params` and decoded
+  values a stable identity, and made the stores notice url changes made by a router
+  (`tests/locationStore.test.ts`).
 
 ## Summary
 
-| #   | Suggestion                                                               | Kind        | Breaking          |
-| --- | ------------------------------------------------------------------------ | ----------- | ----------------- |
-| 1   | `createUseQueryParams`: second `setParam` in one handler loses the first | bug         | no                |
-| 2   | `createUseQueryParams`: writes a stale copy of the url                   | bug         | no                |
-| 3   | Default check: compare encoded values, not `JSON.stringify`              | bug         | edge cases only   |
-| 4   | A `decode` which throws crashes the page                                 | robustness  | no                |
-| 5   | Duplicate url keys in one config are not detected                        | robustness  | no                |
-| 6   | Same state can give two different urls (order of keys)                   | behaviour   | url order changes |
-| 7   | Readable url: trailing `,` `:` can be cut off when the url is pasted     | risk        | no                |
-| 8   | No way to add a history entry (always "replace")                         | feature     | no                |
-| 9   | `params` are new objects / arrays on every unrelated url change          | performance | no                |
-| 10  | `modURLSearchParams` is tied to `window.location`                        | design      | no                |
-| 11  | Url changed by someone else is not noticed by stores                     | limitation  | no                |
-| 12  | `null` means "reset", so a param can't hold `null`                       | limitation  | no                |
-| 13  | Repeated keys (`?a=1&a=2`) are not supported                             | limitation  | no                |
-| 14  | Names which say different things in different files                      | cleanup     | yes (renames)     |
-| 15  | `toolsURLSearchParams.ts` is 119 lines for one used function             | cleanup     | no                |
-| 16  | Types for the `.js` files                                                | packaging   | no                |
-| 17  | Unit tests for the hooks and the store                                   | tests       | no                |
+| #   | Suggestion                                                           | Kind       | Breaking          |
+| --- | -------------------------------------------------------------------- | ---------- | ----------------- |
+| 1   | Default check: compare encoded values, not `JSON.stringify`          | bug        | edge cases only   |
+| 2   | A `decode` which throws crashes the page                             | robustness | no                |
+| 3   | Duplicate url keys in one config are not detected                    | robustness | no                |
+| 4   | Same state can give two different urls (order of keys)               | behaviour  | url order changes |
+| 5   | Readable url: trailing `,` `:` can be cut off when the url is pasted | risk       | no                |
+| 6   | No way to add a history entry (always "replace")                     | feature    | no                |
+| 7   | The React hook works only with the query string of the address bar   | limitation | no                |
+| 8   | `null` means "reset", so a param can't hold `null`                   | limitation | no                |
+| 9   | Repeated keys (`?a=1&a=2`) are not supported                         | limitation | no                |
+| 10  | Names                                                                | cleanup    | yes (renames)     |
+| 11  | `toolsURLSearchParams.ts` is 119 lines for one used function         | cleanup    | no                |
+| 12  | Types for the `.js` files                                            | packaging  | no                |
+| 13  | Unit tests for the React hook                                        | tests      | no                |
 
-Recommended first batch: 1, 2, 3, 4, 5. They are small, not breaking and remove real traps.
-Then decide 6 and 14 together, because both change what users see.
+Recommended first batch: 1, 2, 3. They are small, not breaking and remove real traps.
 
 ---
 
-## 1. `createUseQueryParams`: second `setParam` in one handler loses the first
-
-Bug. Verified in the browser. `react/createUseQueryParams.ts`, `setParams`.
-
-### Issue
-
-In short: when one click calls `setParam` twice, only the second call survives.
-
-**Step 1. The component.** Two params, one button which sets both:
-
-```tsx
-const useQueryParams = createUseQueryParams({
-  text: { default: "", getParam: "t", encode: (v) => v, decode: (v) => v },
-  open: { default: false, getParam: "o", encode: (v) => (v ? "1" : "0"), decode: (v) => v === "1" },
-});
-
-function Form() {
-  const { params, setParam } = useQueryParams(location.search, navigate);
-
-  return (
-    <button
-      onClick={() => {
-        setParam("text", "abc");
-        setParam("open", true);
-      }}
-    >
-      set both
-    </button>
-  );
-}
-```
-
-**Step 2. What you expect** after the click: `params` is `{ text: "abc", open: true }`, url is `?t=abc&o=1`.
-
-**Step 3. What happens** (measured, the same button with each hook):
-
-```
-createUseQueryParams   params: { text: "",    open: true }   url: ?o=1          <- "abc" is lost
-modURLSearchParams     params: { text: "abc", open: true }   url: ?t=abc&o=1    <- correct
-```
-
-**Step 4. Why.** When `Form` renders, the hook reads its state once into a local variable (inside the
-hook it is called `updatedURLSearchParams`). At the moment of the click it holds the url as it was at
-the last render: empty. `setParam` computes "that variable + my change":
-
-```
-variable at the time of the click:   (empty)
-
-setParam("text", "abc")   next = (empty) + t=abc   ->  "t=abc"    saved as new state, written to the url
-                          ...but the variable is still (empty): React has not rendered again yet,
-                          a variable of an already running function can't change
-
-setParam("open", true)    next = (empty) + o=1     ->  "o=1"      saved as new state, written to the url
-                          it never saw "t=abc", and it overwrites it
-```
-
-Both calls start from the same old snapshot, so the last one wins. Calling `setParam` once per click
-works, which is why no demo shows it (the demos use `setParams({ ... })` for several values).
-
-`modURLSearchParams` and `locationStore` are not affected: they don't keep a snapshot, every call reads
-the url as it is at that moment, so the second call starts from `t=abc`.
-
-A side note in the same place: `setParam` / `setParams` are new functions on every render here (in
-`modURLSearchParams` they are stable), so a child receiving them can't benefit from `React.memo`.
-
-### Solution
-
-Keep the latest params in a ref which is updated synchronously, and build `next` from the ref:
-
-```ts
-const latest = useRef(updatedURLSearchParams);
-latest.current = updatedURLSearchParams; // every render
-
-const setParams = useCallback(
-  (updates) => {
-    const next = qp.apply(latest.current, normalize(updates));
-    latest.current = next; // the second call in the same handler starts from here
-    setState({ inputKey: inputKeyRef.current, searchParams: next });
-    ...
-    return next;
-  },
-  [navigate],
-);
-```
-
-`useCallback` with `[navigate]` makes both setters stable as a side effect. Add a test which calls
-`setParam` twice in one handler and expects both keys in the result. If suggestion 14 (one React hook)
-is taken, this file is rebuilt and the bug disappears with it.
-
----
-
-## 2. `createUseQueryParams`: writes a stale copy of the url
-
-Bug. Verified in the browser. Same function, the part which calls `navigate`.
-
-### Issue
-
-In short: this hook does not add its change to the url which is in the address bar. It replaces the
-address bar with its own remembered copy of the url plus the change. If the address bar changed since
-the copy was made, that change is erased.
-
-**Step 1. The hook gets the url from you**, as an argument, when the component renders:
-
-```tsx
-const { setParam } = useQueryParams(location.search, navigate);
-```
-
-It keeps that string as its copy. The copy is refreshed only when the component renders again with a
-different `location.search`.
-
-**Step 2. Something changes the address bar without React rendering again.** Anything which is not
-the router does that: another library, an analytics script, the native JS flavour of this library
-(`locationStore`), or your own code:
-
-```ts
-window.history.replaceState(null, "", "?tab=2");
-```
-
-Now the address bar says `?tab=2`, but the hook's copy is still empty, because nothing told React to render.
-
-**Step 3. The user types into the field**, the component calls `setParam("text", "abc")`.
-
-**Step 4. What you expect:** `?tab=2&t=abc`. The hook should only touch its own key.
-
-**Step 5. What happens** (measured, the same steps with each hook):
-
-```
-                        address bar before     after setParam("text", "abc")
-createUseQueryParams    ?tab=2                 ?t=abc           <- tab=2 is erased
-modURLSearchParams      ?tab=2                 ?tab=2&t=abc     <- correct
-```
-
-**Step 6. Why.** The hook computes `copy + change` = `(empty) + t=abc` and writes the whole result with
-`navigate`. `tab=2` was never in the copy, so it is not in the result. `modURLSearchParams` computes
-`window.location.search + change` at the moment of the call, so it always starts from what is really
-in the address bar.
-
-The same mechanism also bites without any outside code: two components using this hook, both calling
-`setParam` in the same event, each write "my copy + my change" and the second erases the first
-(that is suggestion 1 seen from another side).
-
-This breaks the rule the library promises everywhere else: "foreign keys are never touched".
-
-### Solution
-
-When `navigate` is given, apply the update to the live url, exactly as `modURLSearchParams` does:
-
-```ts
-if (navigate) {
-  const current = extractSearchParams(window.location.search);
-  const live = qp.apply(current, normalized);
-  if (live.toString() !== current.toString()) {
-    navigate({ search: live.toString() }, { replace: true });
-  }
-}
-```
-
-The local state keeps being updated from `urlInput` as today. Without `navigate` nothing changes (the
-caller writes the returned value and owns the consequences).
-
----
-
-## 3. Default check: compare encoded values, not `JSON.stringify`
+## 1. Default check: compare encoded values, not `JSON.stringify`
 
 Bug. Verified. `core/queryParams.ts`, `isDefault`.
 
@@ -241,7 +80,7 @@ is not deterministic.
 
 ---
 
-## 4. A `decode` which throws crashes the page
+## 2. A `decode` which throws crashes the page
 
 Robustness. Verified. `core/queryParams.ts`, `decode`.
 
@@ -277,7 +116,7 @@ examples (no `try / catch` around `JSON.parse`).
 
 ---
 
-## 5. Duplicate url keys in one config are not detected
+## 3. Duplicate url keys in one config are not detected
 
 Robustness. Verified.
 
@@ -310,7 +149,7 @@ It runs once per config at module load, so the mistake shows up immediately, on 
 
 ---
 
-## 6. Same state can give two different urls (order of keys)
+## 4. Same state can give two different urls (order of keys)
 
 Behaviour. Verified.
 
@@ -344,7 +183,7 @@ compare whole query strings have to be updated once.
 
 ---
 
-## 7. Readable url: trailing `,` `:` can be cut off when the url is pasted
+## 5. Readable url: trailing `,` `:` can be cut off when the url is pasted
 
 Risk. Not verified in a specific application. `core/queryParams.ts`, `stringifySearchParams`.
 
@@ -376,10 +215,10 @@ of the three characters.
 
 ---
 
-## 8. No way to add a history entry (always "replace")
+## 6. No way to add a history entry (always "replace")
 
-Feature. From reading. `locationStore.ts` `navigate` always calls `history.replaceState`; both hooks
-always pass `{ replace: true }`.
+Feature. From reading. `locationStore.ts`: `navigate` always calls `history.replaceState`, and every
+write of the store and of the React hook goes through it.
 
 ### Issue
 
@@ -395,98 +234,51 @@ page: { default: 1, getParam: "p", history: "push", encode: ..., decode: ... },
 ```
 
 - `ParamDef` gets optional `history?: "replace" | "push"` (default `"replace"`).
-- `apply` stays pure. The writers decide: when any param changed by a call has `history: "push"`, the
-  hooks call `navigate(..., { replace: false })` and `locationStore.navigate` gets a second argument
-  `{ history }` and uses `history.pushState`.
-- `locationStore` already listens to `popstate`, so going back updates the stores without more work.
+- `apply` stays pure. The store decides: `navigate(search, { history })` gets a second argument and
+  calls `history.pushState` when any param changed by that `setParam` / `setParams` call has
+  `history: "push"`. The React hook writes through the store, so it needs no change.
+- The store already listens to `popstate`, so going back updates stores and components without more work.
 
 ---
 
-## 9. `params` are new objects / arrays on every unrelated url change
+## 7. The React hook works only with the query string of the address bar
 
-Performance. From reading. `decode` builds everything from scratch on every call, and
-`locationStore.getParams()` has no cache.
+Limitation. `react/useQueryParams.ts`, `core/locationStore.ts`.
 
 ### Issue
 
-In `modURLSearchParams` the result is memoised on the hook's slice, so a child given only its slice is
-fine. But a component given the whole `location.search` gets a new `params` object, and new arrays
-inside it, whenever any foreign key changes. `useEffect(..., [params.tags])` then runs for nothing.
+Reading and writing go through `window.location.search` and `history.replaceState`. That is the
+design (the url is the state, nothing is passed in), but it excludes:
+
+- a hash router, which keeps the query inside the hash (`#/path?a=b`);
+- a memory router and tests without a browser url;
+- showing / editing a query string which is not the page's own.
+
+Also, in a browser without the Navigation API a url change made by a router is noticed only after
+`notify()` is called (documented in `SKILL.md`).
 
 ### Solution
 
-Cache per param inside `createQueryParams`: remember the last raw string and the value decoded from it,
-and return that same value while the raw string is unchanged.
+Make the place where the query string lives replaceable, with the address bar as the default. An
+optional third argument of `createLocationStore` / `createUseQueryParams`:
 
 ```ts
-const cache = new Map<string, { raw: string; value: unknown }>(); // key: final url key (includes ctx)
-
-function decodeOne(name, key, raw) {
-  const hit = cache.get(key);
-  if (hit && hit.raw === raw) return hit.value;
-  const value = config[name].decode(raw);
-  cache.set(key, { raw, value });
-  return value;
-}
+type Location = {
+  getSearch: () => string;
+  setSearch: (search: string) => void;
+  subscribe: (listener: () => void) => () => void;
+};
 ```
 
-Values keep their identity everywhere (both hooks and the store) for free. The `params` object itself
-can be kept stable the same way (return the previous object when every value is identical). The cache
-holds one entry per governed key, so it does not grow with use; `remove`d instances leave small stale
-entries, acceptable or cleared in `remove`.
+- default implementation = today's code (`window.location.search`, `navigate`, `onLocationChange`);
+- a hash router adapter reads and writes the part of `location.hash` after `?` and listens to `hashchange`;
+- a memory adapter (a variable + a `Set` of listeners) makes the hook testable with `node --test`.
+
+Nothing changes for existing callers. Do it only when one of the three cases is really needed.
 
 ---
 
-## 10. `modURLSearchParams` is tied to `window.location`
-
-Design. From reading. `react/modURLSearchParams.ts`, `setParams`.
-
-### Issue
-
-Writing starts from `window.location.search`, whatever was passed as `search`. That is deliberate (it
-keeps the callback stable), but it means the hook can't work with a hash router, a memory router,
-tests without a browser url, or a `search` that is not the page's own query string. Two smaller things
-in the same function:
-
-- without `navigate`, `setParam` does nothing, silently;
-- the memo depends on `[search, ctx]`: passing a `URLSearchParams` object or an object as `ctx`
-  creates new ones on every render, so nothing is memoised and `setParam` is never stable.
-
-### Solution
-
-- Add an optional options object as the third argument of the factory:
-  `modURLSearchParams(config, keyFn, { getSearch: () => string })`, default
-  `() => window.location.search`. `setParams` calls `getSearch()` instead of reading `window` directly.
-  A memory router passes `() => router.state.location.search`.
-- In `setParams`, replace `if (!navigate) return;` with a one-time `console.warn` saying that
-  `navigate` was not passed.
-- Key the first memo on `typeof search === "string" ? search : search.toString()`, and document in
-  `SKILL.md` that `ctx` has to be a string or a number.
-
----
-
-## 11. Url changed by someone else is not noticed by stores
-
-Limitation. From reading. `locationStore.ts`, `onLocationChange`.
-
-### Issue
-
-It listens to the library's own event and to `popstate`. A router or any other code calling
-`history.pushState` / `replaceState` changes the url without either, so stores keep showing old values
-until the next own change.
-
-### Solution
-
-- In `onLocationChange`, also subscribe to the Navigation API where it exists:
-  `window.navigation?.addEventListener("currententrychange", listener)` (and remove it in the returned
-  function). It fires for every change of the url, whoever made it.
-- Export `notify()` (it dispatches the library's event) for browsers without that API, so other code
-  can tell the stores after its own `pushState`.
-- Document both in the comment at the top of the file and in `SKILL.md`.
-
----
-
-## 12. `null` means "reset", so a param can't hold `null`
+## 8. `null` means "reset", so a param can't hold `null`
 
 Limitation. From reading. `apply` treats `null` as "back to default".
 
@@ -503,7 +295,7 @@ nullable params appears: export a `RESET` constant and treat `null` as a normal 
 
 ---
 
-## 13. Repeated keys (`?a=1&a=2`) are not supported
+## 9. Repeated keys (`?a=1&a=2`) are not supported
 
 Limitation. Verified.
 
@@ -525,44 +317,27 @@ to read urls produced by an html form), add an optional pair to `ParamDef`,
 
 ---
 
-## 14. Names which say different things in different files
+## 10. Names
 
 Cleanup. Breaking (renames).
 
 ### Issue
 
-- `updatedURLSearchParams` is "only the keys of this hook" in `modURLSearchParams` and "the whole url
-  including foreign keys" in `createUseQueryParams`.
+After the React redesign most naming problems are gone (one hook, `searchParams`, `remove`). What is left:
+
 - `getParam` reads like a function; it is the key in the url.
-- `modURLSearchParams` does not say what it is (a hook factory). `separateIndexedSearchParams` /
-  `removeIndexedSearchParams` are `qp.separate` / `qp.remove` under longer names.
-- `createUseQueryParams` is a named export, the other three factories are default exports.
-- `setParam` returns `URLSearchParams` in one hook and nothing in the other.
-- There are two React hooks with overlapping purpose (this is also the open decision in `PLAN.md`).
+- `createQueryParams` and `createLocationStore` are default exports, `createUseQueryParams` is a named export.
+- `urlKey` / `urlKeys` (functions of the core) and `getParam` (field of the config) name the same thing differently.
 
 ### Solution
 
-One React file, `react/useQueryParams.ts`, built on the logic of `modURLSearchParams` (the url is the
-state), which also removes suggestions 1 and 2:
-
-```ts
-const { useQueryParams, separate, remove } = createUseQueryParams(config, keyFn?);
-
-const { params, diff, searchParams, setParam, setParams } = useQueryParams(search, navigate, ctx?);
-```
-
-- `diff` comes from the core (`qp.diff`), so nothing of `createUseQueryParams` is lost; "any url-like
-  input" is already handled by the core for both.
-- `searchParams` replaces `updatedURLSearchParams` and always means "only the keys of this hook".
-- `separate` / `remove` replace the two `...IndexedSearchParams` names.
-- In `ParamDef`, add `key` as the preferred name and keep `getParam` as an accepted alias.
-- All factories as named exports.
-- Keep `modURLSearchParams.ts` and `createUseQueryParams.ts` for one version as thin files which
-  re-export the new hook under the old names, then delete them. Update `SKILL.md` and the demos in the same change.
+- In `ParamDef` add `key?: string` as the preferred name and keep `getParam` as an accepted alias
+  (`config[name].key ?? config[name].getParam ?? name`). Switch `SKILL.md` and the demos to `key`.
+- Export all three factories as named exports and keep the two default exports for one version.
 
 ---
 
-## 15. `toolsURLSearchParams.ts` is 119 lines for one used function
+## 11. `toolsURLSearchParams.ts` is 119 lines for one used function
 
 Cleanup.
 
@@ -585,7 +360,7 @@ function separate(search, ctx) {
   for (const key of urlKeys(ctx)) {
     all.getAll(key).forEach((value) => result.append(key, value));
   }
-  result.sort(); // or config order, see suggestion 6
+  result.sort(); // or config order, see suggestion 4
   return result;
 }
 ```
@@ -596,7 +371,7 @@ core files and their `.js`.
 
 ---
 
-## 16. Types for the `.js` files
+## 12. Types for the `.js` files
 
 Packaging.
 
@@ -617,23 +392,20 @@ which version of the library it is.
 
 ---
 
-## 17. Unit tests for the hooks and the store
+## 13. Unit tests for the React hook
 
 Tests.
 
 ### Issue
 
-`core/queryParams.ts` and `toolsURLSearchParams.ts` have unit tests, and the types have
-`tests/types.ts`. `locationStore.ts` and both hooks are covered only through the Playwright tests of
-the demos, which is how suggestions 1 and 2 went unnoticed: no demo calls `setParam` twice in a handler.
+The core, the store (`tests/locationStore.test.ts`, with a fake `window`) and the types
+(`tests/types.ts`) have unit tests. The React hook itself (`react/useQueryParams.ts`) is covered only
+through the Playwright tests of the demos.
 
 ### Solution
 
-- `tests/locationStore.test.ts` with `node --test` and a small fake `window` (`location.search`,
-  `location.pathname`, `location.hash`, `history.replaceState`, `addEventListener`,
-  `dispatchEvent`): write, read back, `subscribe` fires only for own keys, two stores don't disturb
-  each other, `destroy` stops notifications.
-- `tests/hooks.test.tsx` with `react-dom/server`'s `renderToString` for reading, and
-  `react-test-renderer` (or `@testing-library/react` with `jsdom`) for the setters. First tests: one per
-  bug above (two `setParam` calls in one handler; a foreign change between render and `setParam`).
-- Both run in `pnpm test`, so they are part of `xx test` and CI without changes to the workflow.
+`tests/useQueryParams.test.tsx` with `node --test`, the fake `window` from the store test and
+`react-test-renderer` (or `@testing-library/react` with `jsdom`): a component rerenders when its key
+changes and does not when a foreign key changes; two instances with different indexes don't rerender
+each other; setters keep their identity between renders; server rendering (`renderToString`) gives the
+defaults. They run in `pnpm test`, so they are part of `xx test` and CI without changes to the workflow.

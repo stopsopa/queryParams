@@ -1,9 +1,7 @@
 import githubSourceUrl from "./githubSourceUrl.ts";
 import UrlBar from "./UrlBar.tsx";
 
-import { useLocation, useNavigate } from "react-router-dom";
-
-import { createUseQueryParams } from "../../queryparams/react/createUseQueryParams.ts";
+import { createUseQueryParams, useLocationSearch } from "../../queryparams/react/useQueryParams.ts";
 
 const radioOptions = ["option1", "option2", "option3"];
 
@@ -14,7 +12,7 @@ const selectOptions = ["item1", "item2", "item3", "item4"];
  * key in the url (getParam - keep it as short as possible, urls have limited length and
  * shorter url is easier to read and share), encoder to url and decoder from url.
  */
-const useQueryParams = createUseQueryParams({
+const { useQueryParams } = createUseQueryParams({
   text: {
     default: "",
     getParam: "t",
@@ -62,11 +60,12 @@ const useQueryParams = createUseQueryParams({
 });
 
 export default function UrlSerialiser() {
-  const location = useLocation();
-  const navigate = useNavigate();
+  // The url is the state: the hook subscribes this component to the url (no router, nothing to pass in)
+  // and rerenders it when one of the params defined above changes there.
+  const { params, diff, setParam } = useQueryParams();
 
-  // with navigate passed the hook writes to the url on its own: setParam() is all we need
-  const { params, diff, setParam } = useQueryParams(location.search, navigate);
+  // whole query string, only for the link to the other flavour of this demo
+  const search = useLocationSearch();
 
   // there is also setParams() to change many params in one go (one url change, one render):
   // setParams({ text: "abc", radio: "option2" });
@@ -96,11 +95,7 @@ export default function UrlSerialiser() {
         <a href="../../" className="gcp-css secondary">
           up ..
         </a>
-        <a
-          href={`../vanilla/url-serialiser.html${location.search}`}
-          className="gcp-css secondary"
-          data-testid="other-flavour"
-        >
+        <a href={`../vanilla/url-serialiser.html${search}`} className="gcp-css secondary" data-testid="other-flavour">
           the same in native JS
         </a>
         <a

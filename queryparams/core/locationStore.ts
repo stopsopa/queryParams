@@ -3,19 +3,35 @@ import { extractSearchParams, stringifySearchParams } from "./queryParams.ts";
 import type { CtxArg, ParamUpdates, QueryParams, ReadableURLSearchParams } from "./queryParams.ts";
 
 /**
- * Browser binding for pages without a framework: the url of the page is the state.
+ * Browser binding: the url of the page is the state. Used directly by pages without a framework,
+ * and by the React hook (react/useQueryParams.ts) which is a thin layer over it.
  *
- * const qp = createQueryParams({ text: { default: "", encode: (v) => v, decode: (v) => v } });
+ * const qp = createQueryParams({ text: { default: "", getParam: "t", encode: (v) => v, decode: (v) => v } });
  * const store = createLocationStore(qp);
  *
  * store.getParams().text;                       // read
- * store.setParam("text", "abc");                // write -> ?text=abc (history.replaceState)
+ * store.setParam("text", "abc");                // write -> ?t=abc (history.replaceState)
  * store.setParams({ text: "abc" });             // many keys, one url change
  * const off = store.subscribe((params) => {});  // called when governed part of the url changes
- * store.destroy();                              // stop listening
+ * store.remove();                               // removes all keys of this store from the url
+ *
+ * Nothing is copied: every read decodes the current url, every write starts from the current url.
  */
 
 const EVENT = "queryparams:change";
+
+const hasWindow = () => typeof window !== "undefined";
+
+const currentSearch = () => (hasWindow() ? window.location.search : "");
+
+/**
+ * Tells all stores and onLocationChange() listeners that the url might have changed.
+ * Needed only after changing the url with something which is not this library (history.pushState of
+ * a router) in a browser without the Navigation API - see onLocationChange().
+ */
+export function notify(): void {
+  window.dispatchEvent(new Event(EVENT));
+}
 
 /**
  * Replaces query string of the current url (path and hash stay) without reloading the page
@@ -26,39 +42,73 @@ export function navigate(search: string | URLSearchParams): void {
   const query = (typeof search === "string" ? search : stringifySearchParams(search)).replace(/^\?/, "");
   const url = window.location.pathname + (query ? `?${query}` : "") + window.location.hash;
   window.history.replaceState(window.history.state, "", url);
-  window.dispatchEvent(new Event(EVENT));
+  notify();
 }
 
 /**
- * Calls listener after every url change: navigate() from this module and browser back/forward.
+ * Calls listener after every change of the url, once per change:
+ *   - navigate() / notify() from this module
+ *   - browser back / forward (popstate)
+ *   - any other change (history.pushState / replaceState called by a router or other code) in
+ *     browsers with the Navigation API. Elsewhere such code has to call notify() after its change.
  * Returns function which removes the listener.
  */
 export function onLocationChange(listener: () => void): () => void {
-  window.addEventListener(EVENT, listener);
-  window.addEventListener("popstate", listener);
+  if (!hasWindow()) {
+    return () => {};
+  }
+
+  let last = window.location.href;
+
+  // one change of the url can arrive through more than one of the events below
+  const once = () => {
+    if (window.location.href === last) {
+      return;
+    }
+    last = window.location.href;
+    listener();
+  };
+
+  const navigation = (window as { navigation?: EventTarget }).navigation;
+
+  window.addEventListener(EVENT, once);
+  window.addEventListener("popstate", once);
+  navigation?.addEventListener("currententrychange", once);
+
   return () => {
-    window.removeEventListener(EVENT, listener);
-    window.removeEventListener("popstate", listener);
+    window.removeEventListener(EVENT, once);
+    window.removeEventListener("popstate", once);
+    navigation?.removeEventListener("currententrychange", once);
   };
 }
 
 export type LocationStore<C> = {
-  /** decoded + typed values from the current url, defaults filled in */
+  /**
+   * Decoded + typed values from the current url, defaults filled in.
+   * Returns THE SAME object as long as the governed part of the url is the same.
+   */
   getParams: () => C;
   /** only the params different than default */
   getDiff: () => Partial<C>;
   /** only the keys governed by this store, sorted */
   getSearchParams: () => ReadableURLSearchParams;
+  /** null = back to default */
   setParam: <K extends keyof C>(name: K, value: C[K] | null) => void;
   setParams: (updates: ParamUpdates<C>) => void;
+  /** removes all keys governed by this store from the url (e.g. when an instance of a component is deleted) */
+  remove: () => void;
   /** listener is called only when the part of the url governed by this store changes */
   subscribe: (listener: (params: C) => void) => () => void;
+  /** removes all listeners */
   destroy: () => void;
 };
 
 /**
  * createLocationStore(qp)        config without key function
  * createLocationStore(qp, i)     config with key function: the index (ctx) is required
+ *
+ * Creating a store is cheap and has no side effects: it starts listening to the url with the
+ * first subscribe() and stops when the last listener is removed.
  */
 export default function createLocationStore<C, Ctx = undefined>(
   queryParams: QueryParams<C, Ctx>,
@@ -70,41 +120,72 @@ export default function createLocationStore<C, Ctx = undefined>(
 
   const listeners = new Set<(params: C) => void>();
 
-  const getSearchParams = () => qp.separate(window.location.search, ctx);
-  const getParams = () => qp.decode(window.location.search, ctx);
+  const getSearchParams = () => qp.separate(currentSearch(), ctx);
 
-  let last = getSearchParams().toString();
+  // the same params object is returned until the governed part of the url changes
+  let snapshot: { key: string; params: C } | null = null;
 
-  const off = onLocationChange(() => {
-    const current = getSearchParams().toString();
-    if (current === last) {
-      return;
+  function getParams(): C {
+    const key = getSearchParams().toString();
+    if (!snapshot || snapshot.key !== key) {
+      snapshot = { key, params: qp.decode(currentSearch(), ctx) };
     }
-    last = current;
-    const params = getParams();
-    listeners.forEach((listener) => listener(params));
-  });
+    return snapshot.params;
+  }
 
-  function setParams(updates: ParamUpdates<C>): void {
-    const current = extractSearchParams(window.location.search);
-    const next = qp.apply(current, updates, ctx);
+  function write(next: URLSearchParams, current: URLSearchParams): void {
     if (next.toString() !== current.toString()) {
       navigate(next);
     }
   }
 
+  function setParams(updates: ParamUpdates<C>): void {
+    const current = extractSearchParams(currentSearch());
+    write(qp.apply(current, updates, ctx), current);
+  }
+
+  let off: (() => void) | null = null;
+  let lastKey = "";
+
+  function subscribe(listener: (params: C) => void): () => void {
+    listeners.add(listener);
+
+    if (!off) {
+      lastKey = getSearchParams().toString();
+      off = onLocationChange(() => {
+        const key = getSearchParams().toString();
+        if (key === lastKey) {
+          return;
+        }
+        lastKey = key;
+        const params = getParams();
+        listeners.forEach((each) => each(params));
+      });
+    }
+
+    return () => {
+      listeners.delete(listener);
+      if (listeners.size === 0 && off) {
+        off();
+        off = null;
+      }
+    };
+  }
+
   return {
     getParams,
-    getDiff: () => qp.diff(window.location.search, ctx),
+    getDiff: () => qp.diff(currentSearch(), ctx),
     getSearchParams,
     setParams,
     setParam: (name, value) => setParams({ [name]: value } as ParamUpdates<C>),
-    subscribe(listener) {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
+    remove() {
+      const current = extractSearchParams(currentSearch());
+      write(qp.remove(current, ctx), current);
     },
+    subscribe,
     destroy() {
-      off();
+      off?.();
+      off = null;
       listeners.clear();
     },
   };

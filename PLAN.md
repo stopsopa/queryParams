@@ -35,7 +35,7 @@ open decisions: section 11.
   the files from this directory. There is no second copy of the library anywhere in the repository
   (`dist/` is a build output);
 - is **self-contained**: its files import only each other and `react` (React flavour). No imports
-  reaching outside, no `react-router-dom`. Copying the directory into another project is enough to use it;
+  reaching outside, no router library. Copying the directory into another project is enough to use it;
 - demos, tests and scripts import from `queryparams/`, never the other way round.
 
 Because of this the pnpm package (Vite, configs, demos, tests) lives in the repository root and
@@ -44,7 +44,7 @@ relative paths:
 
 | Consumer                   | How it reaches the library                                                  |
 | -------------------------- | --------------------------------------------------------------------------- |
-| React demos (Vite)         | `import ... from "../../queryparams/react/modURLSearchParams.ts"`           |
+| React demos (Vite)         | `import ... from "../../queryparams/react/useQueryParams.ts"`               |
 | native JS demos (browser)  | `import ... from "../../queryparams/core/queryParams.js"` (native ESM)      |
 | unit tests (`node --test`) | `import ... from "../queryparams/core/queryParams.ts"`                      |
 | published site             | `dist/queryparams/` is a 1:1 copy, same relative paths as in the repository |
@@ -56,12 +56,11 @@ queryparams/
   SKILL.md                      how to use the library, for AI agents, by example
   core/                         framework-free, no React, no DOM beyond URLSearchParams / history
     queryParams.ts              pure logic: config -> urlKey(s), separate, decode, diff, apply; extractSearchParams
-    locationStore.ts            browser binding: store (get / set / subscribe), navigate, onLocationChange
+    locationStore.ts            browser binding: store (get / set / subscribe / remove), navigate, notify, onLocationChange
     toolsURLSearchParams.ts     helpers: merge, sync, compare, normalize, sort, clone
     *.js                        the three files above transpiled by esbuild - GENERATED and COMMITTED
   react/
-    modURLSearchParams.ts       hook factory, the url is the state, writes through injected navigate
-    createUseQueryParams.ts     hook factory, returns next URLSearchParams, caller writes it
+    useQueryParams.ts           the React hook: subscribes a component to the url (useSyncExternalStore over the store)
 ```
 
 - `core/*.js` are committed on purpose: they are the native JS flavour of the library and a copied skill
@@ -83,15 +82,15 @@ Source project: `__linked/STOPSOPA__select-component/vite-project/` (`__linked/`
 folder, restored with `ai linkrepo restore __linked.json`). The two canonical demos are the last two
 links of its `src/App.tsx`.
 
-| Source file (under `src/pages/`)         | Here                                                                                       |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `UrlSerialiser.tsx`                      | `demo/react/UrlSerialiser.tsx` + `demo/vanilla/url-serialiser.{html,ts}`                   |
-| `params/ModURLSearchParamsComponent.tsx` | `demo/react/ModURLSearchParamsComponent.tsx` + `demo/vanilla/url-serialiser-mod.{html,ts}` |
-| `createUseQueryParams.tsx`               | `queryparams/react/createUseQueryParams.ts` (logic moved to core)                          |
-| `params/modURLSearchParams.ts`           | `queryparams/react/modURLSearchParams.ts` (logic moved to core)                            |
-| `params/toolsURLSearchParams.ts`         | `queryparams/core/toolsURLSearchParams.ts` (unchanged)                                     |
-| `params/toolsURLSearchParams.test.ts`    | `tests/toolsURLSearchParams.test.ts`                                                       |
-| `params/skill.md`                        | seed for `queryparams/SKILL.md`                                                            |
+| Source file (under `src/pages/`)         | Here                                                                            |
+| ---------------------------------------- | ------------------------------------------------------------------------------- |
+| `UrlSerialiser.tsx`                      | `demo/react/UrlSerialiser.tsx` + `demo/vanilla/url-serialiser.{html,ts}`        |
+| `params/ModURLSearchParamsComponent.tsx` | `demo/react/UrlSerialiserMod.tsx` + `demo/vanilla/url-serialiser-mod.{html,ts}` |
+| `createUseQueryParams.tsx`               | replaced by `queryparams/react/useQueryParams.ts` (see section 4)               |
+| `params/modURLSearchParams.ts`           | replaced by `queryparams/react/useQueryParams.ts` (see section 4)               |
+| `params/toolsURLSearchParams.ts`         | `queryparams/core/toolsURLSearchParams.ts` (unchanged)                          |
+| `params/toolsURLSearchParams.test.ts`    | `tests/toolsURLSearchParams.test.ts`                                            |
+| `params/skill.md`                        | seed for `queryparams/SKILL.md`                                                 |
 
 Not ported, because the two canonical demos do not use them: `createUrlObject.tsx` (`queryApply`),
 `useUrlGet.ts` (per-key hook with serializers), `namesSource.ts`.
@@ -122,7 +121,7 @@ A config describes every value kept in the URL:
   `%3A` `%2C` `%2F`); reading back gives the same values. The user of the library does not call anything
   for it: every `URLSearchParams` the library returns is a `ReadableURLSearchParams` (subclass with
   `toString()` doing the restore, `core/queryParams.ts`), and the library writes the url itself wherever
-  it can (`createUseQueryParams` takes an optional `navigate` for that). `stringifySearchParams()` stays
+  it can. `stringifySearchParams()` stays
   exported for a plain `URLSearchParams` created by hand. The why, with a console example, is in the
   comment above that function.
 - **Short urls by convention**: shortest possible keys (`getParam: "t"`, one or two characters) and short
@@ -131,12 +130,32 @@ A config describes every value kept in the URL:
 
 Flavours on top of the same core:
 
-| API                                           | Where is the state                    | Who writes the URL                                       |
-| --------------------------------------------- | ------------------------------------- | -------------------------------------------------------- |
-| `core`: `createQueryParams(config, keyFn?)`   | nowhere, pure functions               | caller                                                   |
-| `core`: `createLocationStore(qp, ctx?)`       | the URL                               | the store (`history.replaceState`)                       |
-| `react`: `modURLSearchParams(config, keyFn?)` | the URL                               | the hook, through injected `navigate`                    |
-| `react`: `createUseQueryParams(config)`       | local state synced from the URL input | the hook when `navigate` is passed, otherwise the caller |
+| API                                             | Where is the state                         | Who writes the URL                 |
+| ----------------------------------------------- | ------------------------------------------ | ---------------------------------- |
+| `core`: `createQueryParams(config, keyFn?)`     | nowhere, pure functions                    | caller                             |
+| `core`: `createLocationStore(qp, ctx?)`         | the URL                                    | the store (`history.replaceState`) |
+| `react`: `createUseQueryParams(config, keyFn?)` | the URL (the hook subscribes to the store) | the store                          |
+
+### React: one hook, no second copy of the state
+
+The source project had two hooks (`modURLSearchParams`: derived from a `search` prop and an injected
+`navigate`; `createUseQueryParams`: local `useState` copy of the url). Both are replaced by one,
+`react/useQueryParams.ts`:
+
+- `createUseQueryParams(config, keyFn?)` returns `useQueryParams(ctx?)`, which does
+  `useSyncExternalStore(store.subscribe, store.getParams)` over a `locationStore`. The only state is the url.
+- Consequences: no router dependency and nothing passed in (`location`, `navigate`); a component
+  rerenders only when its own keys change, so the `React.memo` + "pass each child its slice" pattern is
+  not needed; writes always start from the current url, so consecutive `setParam` calls accumulate and
+  foreign changes are never erased (both were measured bugs of the hook with the local copy).
+- What made it possible, in the core: `decode` returns the same value while the raw string is the same,
+  the store returns the same `params` object until its keys change (required by
+  `useSyncExternalStore`), the store listens lazily (creating it in render has no side effects), and
+  `onLocationChange` also uses the Navigation API so url changes made by a router are noticed
+  (`notify()` for browsers without it).
+- Dropped on purpose: the "don't write, only return the next `URLSearchParams`" mode. It is the reason
+  a copy of the state was needed. `qp.apply()` covers building a url without writing it.
+- Not supported: routers which don't keep the query in `location.search` (hash router, memory router).
 
 Rule for both flavours: same config, same URL format, same behaviour. A URL produced by a React demo
 opens in the matching native JS demo with the same state and the other way round (covered by Playwright).
@@ -159,13 +178,13 @@ opens in the matching native JS demo with the same state and the other way round
       url-serialiser-mod.html
       url-serialiser-mod.ts
     react/
-      mount.tsx                     shared bootstrap: BrowserRouter, css, StrictMode toggle
+      mount.tsx                     shared bootstrap: css, StrictMode toggle (no router)
       url-serialiser.html           Vite entry
       url-serialiser.main.tsx
       UrlSerialiser.tsx
       url-serialiser-mod.html       Vite entry
       url-serialiser-mod.main.tsx
-      ModURLSearchParamsComponent.tsx
+      UrlSerialiserMod.tsx
   tests/                            unit tests (node --test)
     queryParams.test.ts
     toolsURLSearchParams.test.ts
@@ -209,11 +228,7 @@ opens in the matching native JS demo with the same state and the other way round
 - Each React demo is its own HTML page instead of a route of a single-page app. A single-page app with
   `BrowserRouter` breaks on GitHub Pages when a deep link is opened or refreshed (404), and these demos
   are all about shareable URLs. `HashRouter` is not an option: the state has to be in `location.search`.
-- `react-router-dom` is used inside each page only as the source of `location` / `navigate`
-  (`BrowserRouter` without routes), the same way the library is used in a real application.
-- `<BrowserRouter useTransitions={false}>`: by default react-router 7 updates the location inside
-  `React.startTransition()`, which delays the value of controlled inputs bound to the URL
-  (control reverts for a moment, caret jumps). Documented in `SKILL.md` too.
+- No router in the demos: the hook subscribes components to the url on its own.
 - StrictMode toggle from the source project is kept (`?strict`, `enableStrictMode()`).
 
 ### 6.3 Site assembly (`scripts/assemble.ts`)
@@ -289,11 +304,11 @@ other flavour of the same demo carrying the current query string, and `source`.
 
 - **UrlSerialiser Demo**: one form (text, radio group, multiple choice, two checkboxes) bound to the URL
   with short keys (`t`, `r`, `m`, `c1`, `c2`), dump of `params` and `diff`.
-  React: `createUseQueryParams`. Native JS: `createQueryParams` + `createLocationStore`.
+  React: `useQueryParams()`. Native JS: `createQueryParams` + `createLocationStore`.
 - **UrlSerialiser Mod Demo**: the same form repeated per index with short indexed keys
   (`t-1`, `r-1`, `m-1`, `c1-1`, `c2-1`), "Add component", "Delete #i",
   dump of `params` and the instance's own query slice.
-  React: `modURLSearchParams` with `React.memo` children. Native JS: one `createLocationStore(qp, i)` per instance.
+  React: `useQueryParams(i)` in every child, which rerenders only for its own keys. Native JS: one `createLocationStore(qp, i)` per instance.
 
 - **LZ-String Demo** (`demo/*/lz-string.html`): a lot of data in one param. Code editor
   (`<ace-editor>` web component) whose content is stored in the url compressed with
@@ -353,9 +368,6 @@ Changes made while porting:
 ## 11. Remaining steps and open decisions
 
 1. **Manual, once**: repository Settings -> Pages -> Source: "GitHub Actions".
-2. **Two React APIs.** `createUseQueryParams` and `modURLSearchParams` are both kept on the shared core.
-   Possible later: retire `createUseQueryParams` (Demo 1 becomes the simple case of the Mod API).
-3. **Distribution.** Publishing to npm (package name, entry points) is not designed yet. Today the
+2. **Distribution.** Publishing to npm (package name, entry points) is not designed yet. Today the
    library is distributed by copying `queryparams/` (as a skill or as files).
-4. **Names.** `modURLSearchParams`, `separateIndexedSearchParams`, `UrlSerialiser` are kept from the source project.
-5. **Not ported.** `useUrlGet.ts` and `createUrlObject.tsx` from the source project (section 3).
+3. **Not ported.** `useUrlGet.ts` and `createUrlObject.tsx` from the source project (section 3).

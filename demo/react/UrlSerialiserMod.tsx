@@ -1,14 +1,10 @@
-import React, { useCallback, useMemo } from "react";
+import React from "react";
 
 import githubSourceUrl from "./githubSourceUrl.ts";
 import UrlBar from "./UrlBar.tsx";
 
-import { useLocation, useNavigate } from "react-router-dom";
-
-import type { NavigateFunction } from "react-router-dom";
-
-import { extractSearchParams } from "../../queryparams/core/queryParams.ts";
-import modURLSearchParams from "../../queryparams/react/modURLSearchParams.ts";
+import { navigate } from "../../queryparams/core/locationStore.ts";
+import { createUseQueryParams, useLocationSearch } from "../../queryparams/react/useQueryParams.ts";
 
 const radioOptions = ["radio1", "radio2", "radio3"] as const;
 type RadioOptionType = (typeof radioOptions)[number];
@@ -25,7 +21,7 @@ type MultiSelectOptionsArray = SingleOptionType[];
  * shorter url is easier to read and share)
  * And also default values, encoding and decoding functions
  */
-const { useQueryParams, separateIndexedSearchParams, removeIndexedSearchParams } = modURLSearchParams(
+const { useQueryParams } = createUseQueryParams(
   {
     text: {
       default: "",
@@ -77,59 +73,31 @@ const { useQueryParams, separateIndexedSearchParams, removeIndexedSearchParams }
 );
 
 export default function ParentComponent() {
-  const location = useLocation();
-  const navigate = useNavigate();
-
   /**
-   * Process of extracting list is little bit messy but I don't want to add more complexity to modURLSearchParams hook
-   * We would need to find a way to correlate the way how we add prefix with the process of extracting the list for given index in prefix
-   * So let's keep it custom
+   * The list of components is derived from the keys present in the url (t-1, r-3 ... -> 1, 3),
+   * so the parent needs the whole query string: useLocationSearch() rerenders it on every url change.
+   * That is cheap: the children don't rerender with it (see ChildComponent below).
    */
-  const list = useMemo(() => {
-    const params = new URLSearchParams(location.search);
-    const indexes = new Set<number>();
-    params.forEach((_, key) => {
-      const match = key.match(/-(\d+)$/);
-      if (match) {
-        indexes.add(parseInt(match[1], 10));
-      }
-    });
-    return Array.from(indexes).sort((a, b) => a - b);
-  }, [location.search]);
+  const search = useLocationSearch();
 
-  const addComponent = useCallback(() => {
+  const indexes = new Set<number>();
+  new URLSearchParams(search).forEach((_, key) => {
+    const match = key.match(/-(\d+)$/);
+    if (match) {
+      indexes.add(parseInt(match[1], 10));
+    }
+  });
+  const list = Array.from(indexes).sort((a, b) => a - b);
+
+  const addComponent = () => {
     const nextIndex = list.length > 0 ? Math.max(...list) + 1 : 1;
 
-    // We read from window.location.search directly instead of location.search to avoid
-    // having location.search in the dependency array, which would recreate this callback
-    // on every keystroke.
-    // current url as URLSearchParams (the one from the library, to keep : , / readable in the url)
-    const currentParams = extractSearchParams(window.location.search);
-    currentParams.set(`t-${nextIndex}`, "");
-    navigate({ search: currentParams.toString() }, { replace: true });
-  }, [list, navigate]);
-
-  /**
-   * We have to wrap deleteItem with useCallback otherwise we will trigger rerender of children
-   * We have to wrap to make sure we will pass exactly the same instance according to === compare which React.memo uses
-   */
-  const deleteItem = useCallback(
-    (i: number) => {
-      // 1. Read live query params
-      // Reading from window.location.search directly instead of location.search.
-      // If we used location.search, we would have to add it to the dependency array.
-      // This would recreate deleteItem on every keystroke, which would break
-      // React.memo(ChildComponent) and trigger expensive re-renders for all sibling components.
-      // Conversely, omitting it from the dependency array would cause stale closures.
-      //
-      // 2. removeIndexedSearchParams() gives everything except the keys belonging to index i
-      const nextSearchParams = removeIndexedSearchParams(window.location.search, i);
-
-      // 3. Update URL
-      navigate({ search: nextSearchParams.toString() }, { replace: true });
-    },
-    [navigate],
-  );
+    // a new component = a new key in the url. navigate() of the library writes the url and
+    // notifies everything subscribed to it (this component included)
+    const next = new URLSearchParams(window.location.search);
+    next.set(`t-${nextIndex}`, "");
+    navigate(next);
+  };
 
   return (
     <div>
@@ -159,14 +127,14 @@ export default function ParentComponent() {
           up ..
         </a>
         <a
-          href={`../vanilla/url-serialiser-mod.html${location.search}`}
+          href={`../vanilla/url-serialiser-mod.html${search}`}
           className="gcp-css secondary"
           data-testid="other-flavour"
         >
           the same in native JS
         </a>
         <a
-          href={githubSourceUrl("demo/react/ModURLSearchParamsComponent.tsx")}
+          href={githubSourceUrl("demo/react/UrlSerialiserMod.tsx")}
           className="gcp-css secondary"
           target="_blank"
           data-testid="source"
@@ -181,51 +149,25 @@ export default function ParentComponent() {
         <span data-testid="list">{list.join(", ")}</span>
       </div>
       <div>
-        {list.map((i) => {
-          const search = separateIndexedSearchParams(location.search, i).toString();
-          /**
-           * passing onDelete={deleteItem} like so is important because we are passing the same instance of function
-           * that will not trigger rerender of children
-           *
-           * when you do
-           *
-           * onDelete={() => deleteItem(i)}
-           *
-           * you will trigger rerender of children because you are passing new instance of function
-           * in each parent render so basically on every url change
-           *
-           * But then that means we have to pass i={i} to ChildComponent
-           * for it to be able to call deleteItem(i) - by passing it's index i
-           */
-          return <ChildComponent key={i} i={i} search={search} navigate={navigate} onDelete={deleteItem} />;
-        })}
+        {list.map((i) => (
+          <ChildComponent key={i} i={i} />
+        ))}
       </div>
     </div>
   );
 }
 /**
- * Another aspect is that we have to wrap with React.memo() because parent will rerender
- * on any url change so it will cascade down to children
+ * Each child subscribes to the url on its own: useQueryParams(i) rerenders it only when one of
+ * ITS keys (t-i, r-i, m-i, c1-i, c2-i) changes. Nothing has to be passed down from the parent.
  *
- * React.memo() work like useMemo() but for components where props are used as array of dependencies for useMemo()
- * So be careful to pass the same props (the same values according to === operator) to the children components.
- *
- * That is why child gets "search" as a string with only its own params - not the entire location.search
+ * React.memo() is here only because the parent rerenders on every url change (it derives the list
+ * from the url) - with the only prop being "i" the memo always holds, so typing in one component
+ * does not rerender the others. See console.log below in chrome developer tools.
  */
-const ChildComponent = React.memo(function ChildComponent({
-  i,
-  search,
-  navigate,
-  onDelete,
-}: {
-  i: number;
-  search: string;
-  navigate: NavigateFunction;
-  onDelete: (i: number) => void;
-}) {
-  const { params, updatedURLSearchParams, setParam } = useQueryParams(search, navigate, i);
+const ChildComponent = React.memo(function ChildComponent({ i }: { i: number }) {
+  const { params, searchParams, setParam, remove } = useQueryParams(i);
 
-  console.log(`render child ${i} >${search}<`);
+  console.log(`render child ${i} >${searchParams}<`);
 
   // you can interact with parameters using these two methods
   // setParam("radio", "radio2");
@@ -311,7 +253,7 @@ const ChildComponent = React.memo(function ChildComponent({
         </div>
 
         <div className="qp-toolbar">
-          <button type="button" className="secondary" data-testid="delete" onClick={() => onDelete(i)}>
+          <button type="button" className="secondary" data-testid="delete" onClick={remove}>
             Delete #{i}
           </button>
         </div>
@@ -322,7 +264,7 @@ const ChildComponent = React.memo(function ChildComponent({
         lang="json"
         readonly=""
         data-testid="dump"
-        value={JSON.stringify({ params, path: updatedURLSearchParams.toString() }, null, 2)}
+        value={JSON.stringify({ params, path: searchParams.toString() }, null, 2)}
       ></ace-editor>
     </div>
   );

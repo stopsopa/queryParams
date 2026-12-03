@@ -1,11 +1,9 @@
-import { useLocation, useNavigate } from "react-router-dom";
-
 import LZString from "lz-string";
 
 import githubSourceUrl from "./githubSourceUrl.ts";
 import UrlBar from "./UrlBar.tsx";
 
-import modURLSearchParams from "../../queryparams/react/modURLSearchParams.ts";
+import { createUseQueryParams, useLocationSearch } from "../../queryparams/react/useQueryParams.ts";
 
 // config shared with the native JS flavour and with scripts/precomputeUrl.ts
 import lzConfig, { languages } from "../vanilla/lzConfig.ts";
@@ -17,13 +15,13 @@ import type { Language } from "../vanilla/lzConfig.ts";
  *   lang   ?l=python   plain, readable
  *   code   ?c=...      a lot of data: compressed with LZString.compressToEncodedURIComponent()
  */
-const { useQueryParams } = modURLSearchParams(lzConfig(LZString));
+const { useQueryParams } = createUseQueryParams(lzConfig(LZString));
 
 export default function LzStringDemo() {
-  const location = useLocation();
-  const navigate = useNavigate();
+  const { params, searchParams, setParam } = useQueryParams();
 
-  const { params, updatedURLSearchParams, setParam } = useQueryParams(location.search, navigate);
+  // whole query string, only for the link to the other flavour of this demo
+  const search = useLocationSearch();
 
   return (
     <div>
@@ -57,11 +55,7 @@ export default function LzStringDemo() {
         <a href="../../" className="gcp-css secondary">
           up ..
         </a>
-        <a
-          href={`../vanilla/lz-string.html${location.search}`}
-          className="gcp-css secondary"
-          data-testid="other-flavour"
-        >
+        <a href={`../vanilla/lz-string.html${search}`} className="gcp-css secondary" data-testid="other-flavour">
           the same in native JS
         </a>
         <a
@@ -107,7 +101,7 @@ export default function LzStringDemo() {
             {
               lang: params.lang,
               "characters of code": params.code.length,
-              "in the url, compressed with lz-string": (updatedURLSearchParams.get("c") || "").length,
+              "in the url, compressed with lz-string": (searchParams.get("c") || "").length,
               "in the url, if it was not compressed": encodeURIComponent(params.code).length,
             },
             null,

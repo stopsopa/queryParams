@@ -137,8 +137,8 @@ function createItem(i: number) {
   checkboxB.addEventListener("change", () => store.setParam("checkboxB", checkboxB.checked));
 
   element.querySelector<HTMLElement>('[data-testid="delete"]')!.addEventListener("click", () => {
-    // everything except the keys belonging to index i
-    navigate(qp.remove(window.location.search, i));
+    // removes all keys belonging to index i from the url
+    store.remove();
   });
 
   return {

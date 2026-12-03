@@ -34,7 +34,10 @@ test("env vars from .env reach the browser in both flavours", async ({ page }) =
 });
 
 test("library is published as it is", async ({ request }) => {
-  for (const file of ["SKILL.md", "core/queryParams.js", "core/queryParams.ts", "react/modURLSearchParams.ts"]) {
-    expect((await request.get(`./queryparams/${file}`)).status(), file).toBe(200);
+  for (const file of ["SKILL.md", "core/queryParams.js", "core/queryParams.ts", "react/useQueryParams.ts"]) {
+    const response = await request.get(`./queryparams/${file}`);
+    expect(response.status(), file).toBe(200);
+    // "vite preview" answers with index.html for a path which does not exist - that is not the file
+    expect(await response.text(), file).not.toMatch(/^\s*<!doctype html>/i);
   }
 });

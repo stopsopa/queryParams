@@ -32,10 +32,10 @@ Then ask the agent to keep some state in the url: it copies the files it needs f
 
 Two flavours, the same behaviour and the same url format:
 
-|           | files                                  | how it is loaded                                              |
-| --------- | -------------------------------------- | ------------------------------------------------------------- |
-| native JS | `queryparams/core/*.js` (or `*.ts`)    | native ES modules straight in the browser, or any bundler     |
-| React     | `queryparams/react/*.ts` + `core/*.ts` | bundler (Vite ...), router is injected - no router dependency |
+|           | files                                  | how it is loaded                                                     |
+| --------- | -------------------------------------- | -------------------------------------------------------------------- |
+| native JS | `queryparams/core/*.js` (or `*.ts`)    | native ES modules straight in the browser, or any bundler            |
+| React     | `queryparams/react/*.ts` + `core/*.ts` | bundler (Vite ...), no router needed: the hook subscribes to the url |
 
 ## The library directory
 

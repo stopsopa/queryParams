@@ -1,0 +1,167 @@
+import assert from "node:assert";
+import { beforeEach, describe, it } from "node:test";
+
+import createQueryParams from "../queryparams/core/queryParams.ts";
+import createLocationStore, { navigate, notify, onLocationChange } from "../queryparams/core/locationStore.ts";
+
+/**
+ * pnpm test
+ *
+ * Minimal fake of the browser: location, history.replaceState / pushState and events.
+ */
+function fakeWindow(search = "") {
+  const target = new EventTarget();
+  const location = { pathname: "/page", search, hash: "#h", href: "" };
+  const update = (url: string) => {
+    const parsed = new URL(url, "http://localhost");
+    location.pathname = parsed.pathname;
+    location.search = parsed.search;
+    location.hash = parsed.hash;
+    location.href = parsed.href;
+  };
+  update(`/page${search}#h`);
+
+  const window = {
+    location,
+    history: {
+      state: null,
+      replaceState: (_state: unknown, _title: string, url: string) => update(url),
+      pushState: (_state: unknown, _title: string, url: string) => update(url),
+    },
+    addEventListener: target.addEventListener.bind(target),
+    removeEventListener: target.removeEventListener.bind(target),
+    dispatchEvent: target.dispatchEvent.bind(target),
+  };
+
+  (globalThis as { window?: unknown }).window = window;
+
+  return window;
+}
+
+const def = { default: "", encode: (v: string) => v, decode: (v: string) => v };
+
+const config = {
+  text: { ...def, getParam: "t" },
+  tags: {
+    default: [] as string[],
+    getParam: "g",
+    encode: (v: string[]) => v.join(","),
+    decode: (v: string) => v.split(","),
+  },
+  open: { default: false, getParam: "o", encode: (v: boolean) => (v ? "1" : "0"), decode: (v: string) => v === "1" },
+};
+
+describe("locationStore", () => {
+  let window: ReturnType<typeof fakeWindow>;
+
+  beforeEach(() => {
+    window = fakeWindow("?x=1&t=abc");
+  });
+
+  it("reads the current url", () => {
+    const store = createLocationStore(createQueryParams(config));
+    assert.deepStrictEqual(store.getParams(), { text: "abc", tags: [], open: false });
+    assert.deepStrictEqual(store.getDiff(), { text: "abc" });
+    assert.strictEqual(store.getSearchParams().toString(), "t=abc");
+  });
+
+  it("writes only own keys, keeps path, hash and foreign keys, readable", () => {
+    const store = createLocationStore(createQueryParams(config));
+    store.setParam("text", "a:b,c/d");
+    assert.strictEqual(window.location.href, "http://localhost/page?x=1&t=a:b,c/d#h");
+    store.setParams({ open: true, text: null });
+    assert.strictEqual(window.location.search, "?x=1&o=1");
+  });
+
+  it("two setParam calls in a row accumulate (every write starts from the current url)", () => {
+    const store = createLocationStore(createQueryParams(config));
+    store.setParam("text", "one");
+    store.setParam("open", true);
+    assert.strictEqual(window.location.search, "?x=1&t=one&o=1");
+  });
+
+  it("write does not erase a change made by somebody else", () => {
+    const store = createLocationStore(createQueryParams(config));
+    window.history.pushState(null, "", "/page?tab=2");
+    store.setParam("text", "abc");
+    assert.strictEqual(window.location.search, "?tab=2&t=abc");
+  });
+
+  it("getParams returns the same object until own keys change, values keep identity", () => {
+    const store = createLocationStore(createQueryParams(config));
+    navigate("?t=abc&g=a,b");
+    const first = store.getParams();
+    assert.strictEqual(store.getParams(), first);
+
+    navigate("?t=abc&g=a,b&foreign=1");
+    assert.strictEqual(store.getParams(), first, "foreign key changed: the same object");
+
+    store.setParam("text", "changed");
+    const second = store.getParams();
+    assert.notStrictEqual(second, first);
+    assert.strictEqual(second.tags, first.tags, "tags did not change in the url: the same array");
+  });
+
+  it("subscribe: called only for own keys, unsubscribe stops it", () => {
+    const store = createLocationStore(createQueryParams(config));
+    const calls: unknown[] = [];
+    const off = store.subscribe((params) => calls.push(params.text));
+
+    navigate("?x=2&t=abc");
+    assert.deepStrictEqual(calls, [], "foreign key only");
+
+    navigate("?x=2&t=def");
+    assert.deepStrictEqual(calls, ["def"]);
+
+    off();
+    navigate("?x=2&t=ghi");
+    assert.deepStrictEqual(calls, ["def"]);
+    assert.strictEqual(store.getParams().text, "ghi", "reading works without subscription");
+  });
+
+  it("url changed by somebody else: seen after notify()", () => {
+    const store = createLocationStore(createQueryParams(config));
+    const calls: string[] = [];
+    store.subscribe((params) => calls.push(params.text));
+
+    window.history.pushState(null, "", "/page?t=router");
+    assert.deepStrictEqual(calls, []);
+    notify();
+    assert.deepStrictEqual(calls, ["router"]);
+  });
+
+  it("stores of indexed instances don't disturb each other, remove() deletes only own keys", () => {
+    const qp = createQueryParams(config, (key, i: number) => `${key}-${i}`);
+    const one = createLocationStore(qp, 1);
+    const two = createLocationStore(qp, 2);
+    const calls: string[] = [];
+    one.subscribe(() => calls.push("one"));
+    two.subscribe(() => calls.push("two"));
+
+    two.setParams({ text: "b", open: true });
+    assert.deepStrictEqual(calls, ["two"]);
+    one.setParam("text", "a");
+    assert.deepStrictEqual(calls, ["two", "one"]);
+    assert.strictEqual(window.location.search, "?x=1&t=abc&t-2=b&o-2=1&t-1=a");
+
+    two.remove();
+    assert.strictEqual(window.location.search, "?x=1&t=abc&t-1=a");
+    assert.deepStrictEqual(calls, ["two", "one", "two"]);
+  });
+
+  it("onLocationChange: once per change, also for popstate", () => {
+    let count = 0;
+    const off = onLocationChange(() => (count += 1));
+    navigate("?a=1");
+    notify(); // url did not change since the last call
+    assert.strictEqual(count, 1);
+
+    window.history.pushState(null, "", "/page?a=2");
+    window.dispatchEvent(new Event("popstate"));
+    assert.strictEqual(count, 2);
+
+    off();
+    navigate("?a=3");
+    assert.strictEqual(count, 2);
+  });
+});

@@ -44,12 +44,23 @@ function createQueryParams(config, keyFn) {
     urlKeys(ctx).forEach((key) => next.delete(key));
     return next;
   }
+  const decoded = /* @__PURE__ */ new Map();
   function decode(search, ctx) {
     const params = extractSearchParams(search);
     const result = {};
     for (const name of names) {
-      const raw = params.get(urlKey(name, ctx));
-      result[name] = raw !== null ? config[name].decode(raw) : config[name].default;
+      const key = urlKey(name, ctx);
+      const raw = params.get(key);
+      if (raw === null) {
+        result[name] = config[name].default;
+        continue;
+      }
+      let hit = decoded.get(key);
+      if (!hit || hit.raw !== raw) {
+        hit = { raw, value: config[name].decode(raw) };
+        decoded.set(key, hit);
+      }
+      result[name] = hit.value;
     }
     return result;
   }

@@ -1,6 +1,6 @@
 ---
 name: queryparams
-description: Keep application state (form values, filters, tabs, pagination, state of repeated components) in the url query string as typed values with defaults, using the files in this directory - plain TypeScript / JavaScript (native ES modules, no bundler needed) or React hooks. Use when the user asks to store / sync / persist state in the url, query string, search params or "GET params", wants shareable or reload-proof urls, or when the project already contains queryParams.ts, locationStore.ts, modURLSearchParams.ts or createUseQueryParams.ts.
+description: Keep application state (form values, filters, tabs, pagination, state of repeated components) in the url query string as typed values with defaults, using the files in this directory - plain TypeScript / JavaScript (native ES modules, no bundler needed) or React hooks. Use when the user asks to store / sync / persist state in the url, query string, search params or "GET params", wants shareable or reload-proof urls, or when the project already contains queryParams.ts, locationStore.ts or useQueryParams.ts.
 license: GPL-2.0-only
 metadata:
   author: stopsopa
@@ -24,22 +24,21 @@ button all work.
 Everything in this directory is the library. Copy it into the project (copy, do not link to a remote
 url) and keep the `core/` + `react/` layout, the files import each other with relative paths.
 
-| File                            | What it is                                                            | Needs |
-| ------------------------------- | --------------------------------------------------------------------- | ----- |
-| `core/queryParams.ts`           | pure logic: config -> `decode`, `diff`, `apply`, `separate`, `remove` | -     |
-| `core/locationStore.ts`         | browser binding without a framework: read / write / subscribe         | -     |
-| `core/toolsURLSearchParams.ts`  | helpers for `URLSearchParams` (merge, sync, compare, sort)            | -     |
-| `core/*.js`                     | the same three files transpiled, GENERATED - never edit them          | -     |
-| `react/modURLSearchParams.ts`   | React hook, the url is the state, writes through injected `navigate`  | react |
-| `react/createUseQueryParams.ts` | React hook with local copy of the state and `diff`                    | react |
+| File                           | What it is                                                            | Needs |
+| ------------------------------ | --------------------------------------------------------------------- | ----- |
+| `core/queryParams.ts`          | pure logic: config -> `decode`, `diff`, `apply`, `separate`, `remove` | -     |
+| `core/locationStore.ts`        | browser binding without a framework: read / write / subscribe         | -     |
+| `core/toolsURLSearchParams.ts` | helpers for `URLSearchParams` (merge, sync, compare, sort)            | -     |
+| `core/*.js`                    | the same three files transpiled, GENERATED - never edit them          | -     |
+| `react/useQueryParams.ts`      | React hook: subscribes the component to the url, no router needed     | react |
 
 Which files for which project:
 
-| Project                                | Copy                       | Import from                         |
-| -------------------------------------- | -------------------------- | ----------------------------------- |
-| plain html page, no build step         | `core/*.js`                | `./queryparams/core/queryParams.js` |
-| TypeScript without React (any bundler) | `core/*.ts`                | `./queryparams/core/queryParams.ts` |
-| React                                  | `core/*.ts` + `react/*.ts` | `./queryparams/react/...ts`         |
+| Project                                | Copy                       | Import from                             |
+| -------------------------------------- | -------------------------- | --------------------------------------- |
+| plain html page, no build step         | `core/*.js`                | `./queryparams/core/queryParams.js`     |
+| TypeScript without React (any bundler) | `core/*.ts`                | `./queryparams/core/queryParams.ts`     |
+| React                                  | `core/*.ts` + `react/*.ts` | `./queryparams/react/useQueryParams.ts` |
 
 The `.ts` files import each other with the `.ts` extension. TypeScript needs
 `"allowImportingTsExtensions": true` (default in Vite templates).
@@ -202,8 +201,8 @@ Behaviour you can rely on:
 ```
 
 Store API: `getParams()`, `getDiff()` (only non default values), `getSearchParams()` (only governed
-keys), `setParam(name, value)`, `setParams(updates)`, `subscribe(listener)` (returns unsubscribe),
-`destroy()`.
+keys), `setParam(name, value)`, `setParams(updates)`, `remove()` (removes all its keys from the url),
+`subscribe(listener)` (returns unsubscribe), `destroy()`.
 
 Two more functions from `locationStore`, for things a single store can't do:
 
@@ -217,34 +216,29 @@ navigate(qp.remove(window.location.search)); // e.g. the url without the keys of
 onLocationChange(() => console.log(window.location.search));
 ```
 
-## 4. React: the url is the state (`modURLSearchParams`)
+## 4. React
 
-Default choice for React. No local copy of the values. The router is injected, examples use
-`react-router-dom`, any function `(to: { search: string }, options?: { replace?: boolean }) => void` works.
+The url is the state. The hook subscribes the component to the url (React's `useSyncExternalStore`),
+there is no copy of the values in React state. No router is needed and nothing has to be passed in.
 
 ```tsx
-import { useLocation, useNavigate } from "react-router-dom";
-
-import modURLSearchParams from "./queryparams/react/modURLSearchParams.ts";
+import { createUseQueryParams } from "./queryparams/react/useQueryParams.ts";
 
 // OUTSIDE of the component - the factory creates the hook once
-const { useQueryParams } = modURLSearchParams({
+const { useQueryParams } = createUseQueryParams({
   text: { default: "", getParam: "t", encode: (value) => value, decode: (value) => value },
   open: { default: false, getParam: "o", encode: (value) => (value ? "1" : "0"), decode: (value) => value === "1" },
 });
 
 export default function Filters() {
-  const location = useLocation();
-  const navigate = useNavigate();
-
-  const { params, setParam, setParams } = useQueryParams(location.search, navigate);
+  const { params, setParam, setParams } = useQueryParams();
 
   return (
     <form>
       <input type="text" value={params.text} onChange={(e) => setParam("text", e.target.value)} />
       <input type="checkbox" checked={params.open} onChange={(e) => setParam("open", e.target.checked)} />
-      {/* many params in one navigation = one render */}
-      <button type="button" onClick={() => setParams({ text: "", open: false })}>
+      {/* many params, one url change, one render. null = back to default */}
+      <button type="button" onClick={() => setParams({ text: null, open: null })}>
         reset
       </button>
     </form>
@@ -252,26 +246,35 @@ export default function Filters() {
 }
 ```
 
-Hook returns `params`, `setParam`, `setParams` and
-`updatedURLSearchParams` (only the keys governed by the hook).
+What the hook returns:
 
-**Required with react-router 7 when controls are bound to the url:**
+| Name           | What it is                                                                 |
+| -------------- | -------------------------------------------------------------------------- |
+| `params`       | typed values, defaults filled in                                           |
+| `diff`         | only the values different than default                                     |
+| `searchParams` | `URLSearchParams` with only the keys of this hook                          |
+| `setParam`     | `setParam("text", "abc")`, `null` = back to default                        |
+| `setParams`    | several values, one url change                                             |
+| `remove`       | removes all keys of this hook from the url (see repeated components below) |
 
-```tsx
-<BrowserRouter useTransitions={false}>
-```
+What you can rely on:
 
-By default react-router updates the location inside `React.startTransition()`, the controlled input
-gets its new value with a delay: React reverts the control for a moment and the caret in a text
-input jumps to the end.
+- **A component rerenders only when its own keys change in the url.** Two components using two
+  different configs don't rerender each other. No `React.memo`, `useCallback` or passing of
+  `location` is needed for that.
+- **`setParam`, `setParams`, `remove` are the same functions on every render** and `params` is the same
+  object until its keys change: safe as props and in dependency arrays.
+- **Every write starts from the url as it is at that moment.** Calling `setParam` several times in one
+  handler works (prefer `setParams`: one render), and other keys of the url are never lost.
+- Works on the server (SSR): there `params` are the defaults.
 
 ### Many instances of one component on a page
 
-Pass a key function as the second argument of the factory and an index (or id) as the third argument of the hook.
-Once the key function is there, TypeScript requires the index everywhere (forgetting it is a compile error).
+Pass a key function as the second argument of the factory. Then the hook takes the index (or id) of
+the instance, and TypeScript requires it.
 
 ```tsx
-const { useQueryParams, separateIndexedSearchParams, removeIndexedSearchParams } = modURLSearchParams(
+const { useQueryParams } = createUseQueryParams(
   {
     text: { default: "", getParam: "t", encode: (value) => value, decode: (value) => value },
     open: { default: false, getParam: "o", encode: (value) => (value ? "1" : "0"), decode: (value) => value === "1" },
@@ -279,94 +282,64 @@ const { useQueryParams, separateIndexedSearchParams, removeIndexedSearchParams }
   (key, i: number) => `${key}-${i}`, // url keys: t-1, o-1, t-2, o-2 ...
 );
 
-function Parent() {
-  const location = useLocation();
-  const navigate = useNavigate();
-
-  // url without the keys of instance i
-  const remove = useCallback(
-    (i: number) => {
-      const next = removeIndexedSearchParams(window.location.search, i);
-      navigate({ search: next.toString() }, { replace: true });
-    },
-    [navigate],
-  );
-
-  return [1, 2, 3].map((i) => {
-    // only the keys of instance i, as a string
-    const search = separateIndexedSearchParams(location.search, i).toString();
-    return <Child key={i} i={i} search={search} navigate={navigate} onRemove={remove} />;
-  });
-}
-
-type ChildProps = { i: number; search: string; navigate: NavigateFunction; onRemove: (i: number) => void };
-
-const Child = React.memo(function Child({ i, search, navigate, onRemove }: ChildProps) {
-  const { params, setParam } = useQueryParams(search, navigate, i);
+function Item({ i }: { i: number }) {
+  const { params, setParam, remove } = useQueryParams(i);
 
   return (
     <div>
       <input type="text" value={params.text} onChange={(e) => setParam("text", e.target.value)} />
-      <button type="button" onClick={() => onRemove(i)}>
+      {/* removes t-i and o-i from the url */}
+      <button type="button" onClick={remove}>
         remove
       </button>
     </div>
   );
-});
-```
+}
 
-Why it is written this way: the parent rerenders on every url change, so the children are wrapped in
-`React.memo` and get only props which stay the same until their own params change. Then typing in
-one instance does not rerender the others.
-
-- `search` is a string with only the keys of that instance, not the whole `location.search`.
-- `onRemove={remove}` + `i={i}`, not `onRemove={() => remove(i)}`: an inline function is a new prop on every render.
-- `remove` reads `window.location.search` (always current), so it does not depend on `location.search`
-  and stays the same function.
-- A value equal to its default has no key in the url. If you derive the list of instances from the
-  keys present in the url, an instance with everything at default disappears: keep the list in its own param.
-
-## 5. React: hook with local state (`createUseQueryParams`)
-
-Second React flavour. Used the same way, differences: it also returns `diff` (only the values
-different than default), the first argument can be any url-like string, and there is no key
-function (not for repeated components). The config is the same.
-
-```tsx
-import { useLocation, useNavigate } from "react-router-dom";
-
-import { createUseQueryParams } from "./queryparams/react/createUseQueryParams.ts";
-
-const useQueryParams = createUseQueryParams({
-  text: { default: "", getParam: "t", encode: (value) => value, decode: (value) => value },
-  open: { default: false, getParam: "o", encode: (value) => (value ? "1" : "0"), decode: (value) => value === "1" },
-});
-
-export default function Filters() {
-  const location = useLocation();
-  const navigate = useNavigate();
-
-  const { params, diff, setParam, setParams } = useQueryParams(location.search, navigate);
-
-  return (
-    <form>
-      <input type="text" value={params.text} onChange={(e) => setParam("text", e.target.value)} />
-      <input type="checkbox" checked={params.open} onChange={(e) => setParam("open", e.target.checked)} />
-      {/* null = back to default */}
-      <button type="button" onClick={() => setParams({ text: null, open: null })}>
-        reset
-      </button>
-      <pre>{JSON.stringify(diff)}</pre>
-    </form>
-  );
+function List() {
+  return [1, 2, 3].map((i) => <Item key={i} i={i} />);
 }
 ```
 
-`navigate` is optional. Without it the hook does not touch the url: `setParam` / `setParams` update
-the local state and return the next `URLSearchParams`, and you decide when to write it (an "Apply"
-button, own router): ``myRouter.replace(`?${setParam("text", "abc")}`)``.
+Typing in one `Item` rerenders only that `Item`.
 
-## 6. Core without a browser (server, tests, building links)
+Keep the index a string or a number. A value equal to its default has no key in the url, so don't
+derive "which instances exist" from the keys present in the url: an instance with everything at
+default would disappear. Keep the list in its own param:
+
+```tsx
+const { useQueryParams: useList } = createUseQueryParams({
+  ids: {
+    default: [] as number[],
+    getParam: "l",
+    encode: (value) => value.join(","),
+    decode: (value) => value.split(",").map(Number).filter(Number.isInteger),
+  },
+});
+```
+
+### Together with a router
+
+The hook does not need a router, but it lives well next to one: the router owns the path, this
+library owns the query string.
+
+- The library notices url changes made by the router (`history.pushState`) on its own in browsers
+  with the Navigation API (Chrome, Edge, recent Safari and Firefox), and always for back / forward.
+- For other browsers tell it after a navigation, e.g. with react-router:
+
+  ```tsx
+  import { notify } from "./queryparams/core/locationStore.ts";
+
+  const location = useLocation();
+  useEffect(() => notify(), [location]);
+  ```
+
+- The query string is read from `window.location.search`. A hash router (`#/path?a=b`) or a memory
+  router keeps it somewhere else: not supported.
+- A component which needs the whole query string (to build a link carrying the current state):
+  `useLocationSearch()` from the same file. It rerenders on every url change, so use it sparingly.
+
+## 5. Core without a browser (server, tests, building links)
 
 `createQueryParams()` returns pure functions, nothing touches `window`. The first argument of each
 is a full url, a path with query, `"?a=b"`, `"a=b"` or `URLSearchParams`.
@@ -400,11 +373,13 @@ const href = `/list?${qp.apply("", { text: "abc", open: true }, 1)}`; // /list?t
 `core/toolsURLSearchParams.ts` has general helpers for `URLSearchParams` (merge, sync, compare,
 sort), see the comments in the file.
 
-## 7. Do not
+## 6. Do not
 
 - Do not edit `core/*.js`. They are generated from the `.ts` files next to them.
-- Do not call the factories (`modURLSearchParams`, `createUseQueryParams`, `createQueryParams`)
+- Do not call the factories (`createUseQueryParams`, `createQueryParams`)
   inside a React component. Call them once at module level.
+- Do not copy `params` into `useState`. The url is the state; a copy gets out of sync.
+- Do not modify decoded values in place (`params.tags.push(...)`). Pass a new value to `setParam`.
 - Do not write `URLSearchParams` handling for the governed keys by hand next to the library
   (`new URLSearchParams(...)`, `get("t")`, `set("t", ...)`): use `params`, `setParam` / `setParams`,
   `qp.apply` / `qp.remove`.
