@@ -4,7 +4,7 @@
  * reported by TypeScript - if it stops being an error, the typecheck fails on that comment.
  */
 import createQueryParams from "../queryparams/core/queryParams.ts";
-import createLocationStore from "../queryparams/core/locationStore.ts";
+import createLocationStore, { createHashLocation, createMemoryLocation } from "../queryparams/core/locationStore.ts";
 import { createUseQueryParams } from "../queryparams/react/useQueryParams.ts";
 
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
@@ -87,6 +87,26 @@ indexed.decode("", "1");
 createLocationStore(indexed, 1);
 // @ts-expect-error ctx is missing
 createLocationStore(indexed);
+
+// ─── location: where the query string lives ───────────────────────────────────────────────────
+
+createQueryParams({ text: { default: "", encode: (value) => value, decode: (value) => value } }, undefined, {
+  location: createMemoryLocation("?text=a"),
+  onError: console.warn,
+});
+createUseQueryParams(
+  { text: { default: "", encode: (value) => value, decode: (value) => value } },
+  (key, i: number) => `${key}-${i}`,
+  { location: createHashLocation() },
+);
+createQueryParams({ text: { default: "", encode: (value) => value, decode: (value) => value } }, undefined, {
+  // any object of that shape
+  location: { getSearch: () => "", setSearch: () => {}, subscribe: () => () => {} },
+});
+createQueryParams({ text: { default: "", encode: (value) => value, decode: (value) => value } }, undefined, {
+  // @ts-expect-error not a location
+  location: { getSearch: () => "" },
+});
 
 // ─── React: createUseQueryParams ───────────────────────────────────────────────────────────────
 

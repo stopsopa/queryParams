@@ -270,7 +270,8 @@ What you can rely on:
   object until its keys change: safe as props and in dependency arrays.
 - **Every write starts from the url as it is at that moment.** Calling `setParam` several times in one
   handler works (prefer `setParams`: one render), and other keys of the url are never lost.
-- Works on the server (SSR): there `params` are the defaults.
+- Works on the server (SSR): there `params` are the defaults, or the values of the request when you
+  give it a memory location (see "Where the query string lives" below).
 
 ### Many instances of one component on a page
 
@@ -338,10 +339,35 @@ library owns the query string.
   useEffect(() => notify(), [location]);
   ```
 
-- The query string is read from `window.location.search`. A hash router (`#/path?a=b`) or a memory
-  router keeps it somewhere else: not supported.
 - A component which needs the whole query string (to build a link carrying the current state):
   `useLocationSearch()` from the same file. It rerenders on every url change, so use it sparingly.
+
+### Where the query string lives
+
+By default it is the address bar (`https://example.com/list?t=abc`) and there is nothing to set up.
+For the other cases pass a `location` in the options, the third argument of the factory. The same
+option works for `createQueryParams` (native JS) and `createUseQueryParams` (React).
+
+```ts
+import { createHashLocation, createMemoryLocation } from "./queryparams/core/locationStore.ts";
+
+// hash router: the application keeps path and query inside the hash  ->  /app#/users/5?t=abc
+const { useQueryParams } = createUseQueryParams(config, undefined, { location: createHashLocation() });
+
+// no browser at all: tests, a query string which is not the page's own
+const location = createMemoryLocation("?t=abc");
+const store = createLocationStore(createQueryParams(config, undefined, { location }));
+store.setParam("text", "def");
+location.getSearch(); // "?t=def"
+
+// server rendering with the values of the request (one location per request)
+const requestLocation = createMemoryLocation(new URL(request.url).search);
+```
+
+- With a key function it is the third argument too: `createUseQueryParams(config, keyFn, { location })`.
+- `useLocationSearch(location)` takes the same object when it is not the address bar.
+- Your own place (a router's state, `sessionStorage`): any object with `getSearch()`, `setSearch(search, history)`
+  and `subscribe(listener)`, see `QueryLocation` in `core/queryParams.ts`.
 
 ## 5. Core without a browser (server, tests, building links)
 

@@ -2,16 +2,22 @@ import assert from "node:assert";
 import { beforeEach, describe, it } from "node:test";
 
 import createQueryParams from "../queryparams/core/queryParams.ts";
-import createLocationStore, { navigate, notify, onLocationChange } from "../queryparams/core/locationStore.ts";
+import createLocationStore, {
+  createHashLocation,
+  createMemoryLocation,
+  navigate,
+  notify,
+  onLocationChange,
+} from "../queryparams/core/locationStore.ts";
 
 /**
  * pnpm test
  *
  * Minimal fake of the browser: location, history.replaceState / pushState and events.
  */
-function fakeWindow(search = "") {
+function fakeWindow(search = "", hash = "#h") {
   const target = new EventTarget();
-  const location = { pathname: "/page", search, hash: "#h", href: "" };
+  const location = { pathname: "/page", search, hash, href: "" };
   const update = (url: string) => {
     const parsed = new URL(url, "http://localhost");
     location.pathname = parsed.pathname;
@@ -19,7 +25,7 @@ function fakeWindow(search = "") {
     location.hash = parsed.hash;
     location.href = parsed.href;
   };
-  update(`/page${search}#h`);
+  update(`/page${search}${hash}`);
 
   // urls of the entries of the history, the last one is the current one
   const entries = [location.href];
@@ -205,5 +211,103 @@ describe("locationStore", () => {
     off();
     navigate("?a=3");
     assert.strictEqual(count, 2);
+  });
+});
+
+describe("createMemoryLocation: the query string in a variable, no browser", () => {
+  beforeEach(() => {
+    delete (globalThis as { window?: unknown }).window;
+  });
+
+  it("read, write, subscribe - the same store api", () => {
+    const location = createMemoryLocation("?x=1&t=abc");
+    const store = createLocationStore(createQueryParams(config, undefined, { location }));
+
+    assert.deepStrictEqual(store.getParams(), { text: "abc", tags: [], open: false });
+
+    const calls: string[] = [];
+    store.subscribe((params) => calls.push(params.text));
+
+    store.setParam("text", "a:b");
+    assert.strictEqual(location.getSearch(), "?x=1&t=a:b");
+    store.setParams({ open: true, text: null });
+    assert.strictEqual(location.getSearch(), "?x=1&o=1");
+    assert.deepStrictEqual(calls, ["a:b", ""]);
+
+    // changed from outside
+    location.setSearch("x=1&t=outside", "replace");
+    assert.deepStrictEqual(calls, ["a:b", "", "outside"]);
+
+    store.remove();
+    assert.strictEqual(location.getSearch(), "?x=1");
+  });
+
+  it("two configs on one location don't disturb each other", () => {
+    const location = createMemoryLocation();
+    const a = createLocationStore(createQueryParams({ text: { ...def, getParam: "a" } }, undefined, { location }));
+    const b = createLocationStore(createQueryParams({ text: { ...def, getParam: "b" } }, undefined, { location }));
+    const calls: string[] = [];
+    a.subscribe(() => calls.push("a"));
+    b.subscribe(() => calls.push("b"));
+
+    a.setParam("text", "1");
+    b.setParam("text", "2");
+    assert.strictEqual(location.getSearch(), "?a=1&b=2");
+    assert.deepStrictEqual(calls, ["a", "b"]);
+  });
+
+  it("separate locations are separate states", () => {
+    const one = createMemoryLocation("?t=one");
+    const two = createMemoryLocation("?t=two");
+    const first = createLocationStore(createQueryParams(config, undefined, { location: one }));
+    const second = createLocationStore(createQueryParams(config, undefined, { location: two }));
+    first.setParam("text", "changed");
+    assert.strictEqual(second.getParams().text, "two");
+    assert.strictEqual(two.getSearch(), "?t=two");
+  });
+});
+
+describe("createHashLocation: the query string inside the hash (hash router)", () => {
+  let window: ReturnType<typeof fakeWindow>;
+
+  beforeEach(() => {
+    window = fakeWindow("?server=1", "#/users/5?x=1&t=abc");
+  });
+
+  it("reads and writes only the part of the hash after ?", () => {
+    const store = createLocationStore(createQueryParams(config, undefined, { location: createHashLocation() }));
+    assert.deepStrictEqual(store.getParams(), { text: "abc", tags: [], open: false });
+
+    store.setParam("text", "a:b");
+    assert.strictEqual(window.location.href, "http://localhost/page?server=1#/users/5?x=1&t=a:b");
+
+    store.setParams({ text: null, open: true });
+    assert.strictEqual(window.location.hash, "#/users/5?x=1&o=1");
+
+    store.remove();
+    assert.strictEqual(window.location.hash, "#/users/5?x=1");
+    assert.strictEqual(window.location.search, "?server=1", "the real query string is not touched");
+  });
+
+  it("hash without a query, and no hash at all", () => {
+    window = fakeWindow("", "#/users");
+    const store = createLocationStore(createQueryParams(config, undefined, { location: createHashLocation() }));
+    assert.strictEqual(store.getParams().text, "");
+    store.setParam("text", "a");
+    assert.strictEqual(window.location.hash, "#/users?t=a");
+
+    window = fakeWindow("", "");
+    store.setParam("text", "b");
+    assert.strictEqual(window.location.hash, "#?t=b");
+  });
+
+  it("the router changes the hash: subscribers are told (hashchange)", () => {
+    const store = createLocationStore(createQueryParams(config, undefined, { location: createHashLocation() }));
+    const calls: string[] = [];
+    store.subscribe((params) => calls.push(params.text));
+
+    window.history.pushState(null, "", "/page?server=1#/users/6?t=six");
+    window.dispatchEvent(new Event("hashchange"));
+    assert.deepStrictEqual(calls, ["six"]);
   });
 });

@@ -161,7 +161,9 @@ The source project had two hooks (`modURLSearchParams`: derived from a `search` 
   (`notify()` for browsers without it).
 - Dropped on purpose: the "don't write, only return the next `URLSearchParams`" mode. It is the reason
   a copy of the state was needed. `qp.apply()` covers building a url without writing it.
-- Not supported: routers which don't keep the query in `location.search` (hash router, memory router).
+- The place where the query string lives is replaceable (`location` in the options of the factory,
+  type `QueryLocation`): the address bar by default (`browserLocation`), `createHashLocation()` for hash
+  routers, `createMemoryLocation()` for tests, server rendering and query strings which are not the page's own.
 
 Rule for both flavours: same config, same URL format, same behaviour. A URL produced by a React demo
 opens in the matching native JS demo with the same state and the other way round (covered by Playwright).

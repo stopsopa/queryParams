@@ -1,6 +1,13 @@
 import { extractSearchParams, stringifySearchParams } from "./queryParams.ts";
 
-import type { CtxArg, ParamUpdates, QueryParams, ReadableURLSearchParams, ReadonlyValues } from "./queryParams.ts";
+import type {
+  CtxArg,
+  ParamUpdates,
+  QueryLocation,
+  QueryParams,
+  ReadableURLSearchParams,
+  ReadonlyValues,
+} from "./queryParams.ts";
 
 /**
  * Browser binding: the url of the page is the state. Used directly by pages without a framework,
@@ -44,13 +51,7 @@ export function notify(): void {
 export function navigate(search: string | URLSearchParams, history: "replace" | "push" = "replace"): void {
   // string is taken as it is, any URLSearchParams (also a plain one) is written readable: : , / not percent encoded
   const query = (typeof search === "string" ? search : stringifySearchParams(search)).replace(/^\?/, "");
-  const url = window.location.pathname + (query ? `?${query}` : "") + window.location.hash;
-  if (history === "push") {
-    window.history.pushState(window.history.state, "", url);
-  } else {
-    window.history.replaceState(window.history.state, "", url);
-  }
-  notify();
+  writeUrl(window.location.pathname + (query ? `?${query}` : "") + window.location.hash, history);
 }
 
 /**
@@ -81,12 +82,98 @@ export function onLocationChange(listener: () => void): () => void {
 
   window.addEventListener(EVENT, once);
   window.addEventListener("popstate", once);
+  window.addEventListener("hashchange", once);
   navigation?.addEventListener("currententrychange", once);
 
   return () => {
     window.removeEventListener(EVENT, once);
     window.removeEventListener("popstate", once);
+    window.removeEventListener("hashchange", once);
     navigation?.removeEventListener("currententrychange", once);
+  };
+}
+
+// ─── Where the query string lives (QueryLocation) ────────────────────────────
+
+function writeUrl(url: string, history: "replace" | "push"): void {
+  if (history === "push") {
+    window.history.pushState(window.history.state, "", url);
+  } else {
+    window.history.replaceState(window.history.state, "", url);
+  }
+  notify();
+}
+
+/**
+ * The default: query string of the address bar, https://example.com/path?a=b
+ */
+export const browserLocation: QueryLocation = {
+  getSearch: currentSearch,
+  setSearch: (search, history) => navigate(search, history),
+  subscribe: onLocationChange,
+};
+
+/**
+ * For applications with a hash router, which keeps its path AND its query string inside the hash:
+ *   https://example.com/app#/users/5?t=abc&o=1
+ * The library reads and writes the part of the hash after "?" and leaves the rest of the url alone.
+ *
+ *   const { useQueryParams } = createUseQueryParams(config, undefined, { location: createHashLocation() });
+ */
+export function createHashLocation(): QueryLocation {
+  // "#/users/5?t=abc" -> ["#/users/5", "?t=abc"]
+  const split = (): [string, string] => {
+    const hash = hasWindow() ? window.location.hash : "";
+    const at = hash.indexOf("?");
+    return at === -1 ? [hash, ""] : [hash.slice(0, at), hash.slice(at)];
+  };
+
+  return {
+    getSearch: () => split()[1],
+    setSearch(search, history) {
+      const query = search.replace(/^\?/, "");
+      const path = split()[0] || "#";
+      writeUrl(window.location.pathname + window.location.search + path + (query ? `?${query}` : ""), history);
+    },
+    subscribe: onLocationChange,
+  };
+}
+
+/**
+ * Query string kept in a variable, no browser involved:
+ *   - unit tests of code which uses the library
+ *   - server rendering: createMemoryLocation(new URL(request.url).search) gives the values of that request
+ *   - a query string which is not the page's own (editing a link, a preview)
+ *
+ *   const location = createMemoryLocation("?t=abc");
+ *   const store = createLocationStore(createQueryParams(config, undefined, { location }));
+ *   store.setParam("text", "def");
+ *   location.getSearch();    // "?t=def"
+ */
+export function createMemoryLocation(initial = ""): QueryLocation {
+  const withQuestionMark = (search: string) => {
+    const query = search.replace(/^\?/, "");
+    return query ? `?${query}` : "";
+  };
+
+  let current = withQuestionMark(initial);
+
+  const listeners = new Set<() => void>();
+
+  return {
+    getSearch: () => current,
+    setSearch(search) {
+      const next = withQuestionMark(search);
+      if (next === current) {
+        return;
+      }
+      current = next;
+      listeners.forEach((listener) => listener());
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
   };
 }
 
@@ -117,6 +204,10 @@ export type LocationStore<C> = {
  *
  * Creating a store is cheap and has no side effects: it starts listening to the url with the
  * first subscribe() and stops when the last listener is removed.
+ *
+ * The store works on the address bar of the browser. For a hash router, tests or the server give
+ * another place in the options of the config: createQueryParams(config, keyFn, { location }) -
+ * see browserLocation / createHashLocation() / createMemoryLocation() above.
  */
 export default function createLocationStore<C, Ctx = undefined>(
   queryParams: QueryParams<C, Ctx>,
@@ -125,6 +216,10 @@ export default function createLocationStore<C, Ctx = undefined>(
   // inside ctx is always passed on; whether the caller has to give it is decided by the types (CtxArg)
   const qp = queryParams as unknown as QueryParams<C, unknown>;
   const ctx: unknown = ctxArg[0];
+
+  // where the query string lives: the address bar of the browser unless the config says otherwise
+  const location = qp.location ?? browserLocation;
+  const currentSearch = location.getSearch;
 
   const listeners = new Set<(params: ReadonlyValues<C>) => void>();
 
@@ -143,7 +238,7 @@ export default function createLocationStore<C, Ctx = undefined>(
 
   function write(next: URLSearchParams, current: URLSearchParams, history: "replace" | "push" = "replace"): void {
     if (next.toString() !== current.toString()) {
-      navigate(next, history);
+      location.setSearch(stringifySearchParams(next), history);
     }
   }
 
@@ -162,7 +257,7 @@ export default function createLocationStore<C, Ctx = undefined>(
 
     if (!off) {
       lastKey = getSearchParams().toString();
-      off = onLocationChange(() => {
+      off = location.subscribe(() => {
         const key = getSearchParams().toString();
         if (key === lastKey) {
           return;

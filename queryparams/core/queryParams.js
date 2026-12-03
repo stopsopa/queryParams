@@ -154,7 +154,17 @@ function createQueryParams(config, keyFn, options = {}) {
     }
     return "replace";
   }
-  return { urlKey, urlKeys, separate, remove, decode, diff, apply, historyMode };
+  return {
+    urlKey,
+    urlKeys,
+    separate,
+    remove,
+    decode,
+    diff,
+    apply,
+    historyMode,
+    location: options.location
+  };
 }
 export {
   ReadableURLSearchParams,

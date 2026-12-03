@@ -28,6 +28,10 @@ Already done and removed from this list:
   so it is not cut off when the url is pasted into a chat or an e-mail (`tests/queryParams.test.ts`);
 - back button: a param can be defined with `history: "push"`, then a change of it adds an entry to the
   history of the browser instead of replacing the current one (`tests/locationStore.test.ts`, Playwright);
+- the place where the query string lives is replaceable (`location` in the options of the factory):
+  the address bar by default, `createHashLocation()` for hash routers, `createMemoryLocation()` for
+  tests, server rendering and query strings which are not the page's own
+  (`tests/locationStore.test.ts`, `tests/useQueryParams.test.ts`);
 - the React redesign: one hook which subscribes to the url instead of two hooks, one of them with its
   own copy of the state. It removed both measured bugs of that copy (second `setParam` in one handler
   losing the first; a write erasing url changes made by anything else), gave `params` and decoded
@@ -38,74 +42,29 @@ Already done and removed from this list:
 
 | #   | Suggestion                                                            | Kind        | Breaking      |
 | --- | --------------------------------------------------------------------- | ----------- | ------------- |
-| 1   | The React hook works only with the query string of the address bar    | limitation  | no            |
-| 2   | `null` means "reset", so a param can't hold `null`                    | limitation  | no            |
-| 3   | Repeated keys (`?a=1&a=2`) are not supported                          | limitation  | no            |
-| 4   | Names                                                                 | cleanup     | yes (renames) |
-| 5   | `toolsURLSearchParams.ts` is not used by the library any more         | cleanup     | no            |
-| 6   | Types for the `.js` files                                             | packaging   | no            |
-| 7   | Unit tests for the React hook                                         | tests       | no            |
-| 8   | Safari: typed characters are lost after 100 url changes in 10 seconds | bug         | no            |
-| 9   | Reading the state does the full work on every render                  | performance | no            |
-| 10  | One store per instance of a component, and per render for object ctx  | robustness  | no            |
+| 1   | `null` means "reset", so a param can't hold `null`                    | limitation  | no            |
+| 2   | Repeated keys (`?a=1&a=2`) are not supported                          | limitation  | no            |
+| 3   | Names                                                                 | cleanup     | yes (renames) |
+| 4   | `toolsURLSearchParams.ts` is not used by the library any more         | cleanup     | no            |
+| 5   | Types for the `.js` files                                             | packaging   | no            |
+| 6   | Unit tests of the React hook in a browser-like environment            | tests       | no            |
+| 7   | Safari: typed characters are lost after 100 url changes in 10 seconds | bug         | no            |
+| 8   | Reading the state does the full work on every render                  | performance | no            |
+| 9   | One store per instance of a component, and per render for object ctx  | robustness  | no            |
 
-Recommended next: **8**. It loses user input in one browser. After that 9 (cheaper reads) and 5
+Recommended next: **7**. It loses user input in one browser. After that 8 (cheaper reads) and 4
 (a file nobody uses).
 
 ## What the second review found
 
 After the React redesign every suggestion was checked again against the current code
 (`core/queryParams.ts`, `core/locationStore.ts`, `react/useQueryParams.ts`). None had become obsolete.
-What the redesign changed for the ones still open:
-
-| #   | What the redesign changed for it                                                                            |
-| --- | ----------------------------------------------------------------------------------------------------------- |
-| 1   | it is a decision of the new design, written down as a limitation                                            |
-| 4   | fewer names are left; one new: the file `useQueryParams.ts` exports a factory called `createUseQueryParams` |
-
-Suggestions 8, 9 and 10 come from that review. Number 8 is not caused by the redesign (the old
-hooks wrote the url the same way); it was found by testing in a second browser engine.
+Suggestions 7, 8 and 9 come from that review. Number 7 is not caused by the redesign (the old hooks
+wrote the url the same way); it was found by testing in a second browser engine.
 
 ---
 
-## 1. The React hook works only with the query string of the address bar
-
-Limitation. `react/useQueryParams.ts`, `core/locationStore.ts`.
-
-### Issue
-
-Reading and writing go through `window.location.search` and `history.replaceState`. That is the
-design (the url is the state, nothing is passed in), but it excludes:
-
-- a hash router, which keeps the query inside the hash (`#/path?a=b`);
-- a memory router and tests without a browser url;
-- showing / editing a query string which is not the page's own.
-
-Also, in a browser without the Navigation API a url change made by a router is noticed only after
-`notify()` is called (documented in `SKILL.md`).
-
-### Solution
-
-Make the place where the query string lives replaceable, with the address bar as the default. An
-optional third argument of `createLocationStore` / `createUseQueryParams`:
-
-```ts
-type Location = {
-  getSearch: () => string;
-  setSearch: (search: string) => void;
-  subscribe: (listener: () => void) => () => void;
-};
-```
-
-- default implementation = today's code (`window.location.search`, `navigate`, `onLocationChange`);
-- a hash router adapter reads and writes the part of `location.hash` after `?` and listens to `hashchange`;
-- a memory adapter (a variable + a `Set` of listeners) makes the hook testable with `node --test`.
-
-Nothing changes for existing callers. Do it only when one of the three cases is really needed.
-
----
-
-## 2. `null` means "reset", so a param can't hold `null`
+## 1. `null` means "reset", so a param can't hold `null`
 
 Limitation. From reading. `apply` treats `null` as "back to default".
 
@@ -122,7 +81,7 @@ nullable params appears: export a `RESET` constant and treat `null` as a normal 
 
 ---
 
-## 3. Repeated keys (`?a=1&a=2`) are not supported
+## 2. Repeated keys (`?a=1&a=2`) are not supported
 
 Limitation. Verified.
 
@@ -144,7 +103,7 @@ to read urls produced by an html form), add an optional pair to `ParamDef`,
 
 ---
 
-## 4. Names
+## 3. Names
 
 Cleanup. Breaking (renames).
 
@@ -164,7 +123,7 @@ After the React redesign most naming problems are gone (one hook, `searchParams`
 
 ---
 
-## 5. `toolsURLSearchParams.ts` is not used by the library any more
+## 4. `toolsURLSearchParams.ts` is not used by the library any more
 
 Cleanup.
 
@@ -185,7 +144,7 @@ core files and their `.js`. If a project really uses these helpers, it can copy 
 
 ---
 
-## 6. Types for the `.js` files
+## 5. Types for the `.js` files
 
 Packaging.
 
@@ -206,27 +165,28 @@ which version of the library it is.
 
 ---
 
-## 7. Unit tests for the React hook
+## 6. Unit tests of the React hook in a browser-like environment
 
 Tests.
 
 ### Issue
 
-The core, the store (`tests/locationStore.test.ts`, with a fake `window`) and the types
-(`tests/types.ts`) have unit tests. The React hook itself (`react/useQueryParams.ts`) is covered only
-through the Playwright tests of the demos.
+The hook has unit tests now, but only rendered on the server (`tests/useQueryParams.test.ts` with
+`renderToString` and a memory location): values, repeated components, `useLocationSearch`. What
+happens after the first render (a component rerenders when its key changes and does not when a
+foreign key changes; setters keep their identity) is covered only through the Playwright tests of the demos.
 
 ### Solution
 
-`tests/useQueryParams.test.tsx` with `node --test`, the fake `window` from the store test and
-`react-test-renderer` (or `@testing-library/react` with `jsdom`): a component rerenders when its key
-changes and does not when a foreign key changes; two instances with different indexes don't rerender
-each other; setters keep their identity between renders; server rendering (`renderToString`) gives the
-defaults. They run in `pnpm test`, so they are part of `xx test` and CI without changes to the workflow.
+Extend `tests/useQueryParams.test.ts` with `react-test-renderer` (or `@testing-library/react` with
+`jsdom`) and `createMemoryLocation()`, which needs no fake `window`: render, change the location,
+count renders. Cases: own key changes -> one render; foreign key changes -> none; two instances with
+different indexes don't rerender each other; `setParam` is the same function after a rerender.
+They run in `pnpm test`, so they are part of `xx test` and CI without changes to the workflow.
 
 ---
 
-## 8. Safari: typed characters are lost after 100 url changes in 10 seconds
+## 7. Safari: typed characters are lost after 100 url changes in 10 seconds
 
 Bug. Verified in WebKit (the engine of Safari). `core/locationStore.ts`, `navigate`.
 
@@ -253,7 +213,8 @@ per second sustained. It is reached by holding a key down (key repeat is about 3
 
 ### Solution
 
-Never let the write throw, and never let the state fall behind what the user did. In `locationStore.ts`:
+Never let the write throw, and never let the state fall behind what the user did. In
+`locationStore.ts`, for the address bar and the hash location (the memory location has no such limit):
 
 - Keep the query string which **should** be in the url in a module variable, `pending: string | null`.
 - `currentSearch()` returns `pending ?? window.location.search`. Everything already reads through it.
@@ -271,7 +232,7 @@ suite on WebKit too (one more project in `playwright.config.ts`; the browser is 
 
 ---
 
-## 9. Reading the state does the full work on every render
+## 8. Reading the state does the full work on every render
 
 Performance. From reading. `core/locationStore.ts`, `getParams`.
 
@@ -303,7 +264,7 @@ Do the same in the listener inside `subscribe`. The remaining work per url chang
 
 ---
 
-## 10. One store per instance of a component, and per render for object ctx
+## 9. One store per instance of a component, and per render for object ctx
 
 Robustness. From reading. `react/useQueryParams.ts`, `useMemo(() => createLocationStore(loose, ctx), [ctx])`.
 

@@ -266,9 +266,32 @@ export type QueryParams<C, Ctx = undefined> = {
    * history: "push", otherwise "replace". Used by whatever writes the url (core/locationStore.ts).
    */
   historyMode: (before: SearchInput, after: SearchInput, ...ctx: CtxArg<Ctx>) => "replace" | "push";
+  /** "location" given in the options of the factory (undefined = the address bar of the browser) */
+  location: QueryLocation | undefined;
+};
+
+/**
+ * The place where the query string lives. By default it is the address bar of the browser
+ * (window.location.search) and nothing has to be configured. Ready ones are in core/locationStore.ts:
+ *
+ *   browserLocation            ?a=b of the address bar (the default)
+ *   createHashLocation()       for a hash router: the query inside the hash, #/path?a=b
+ *   createMemoryLocation()     a variable: tests, server rendering, a query string which is not the page's own
+ *
+ * Give it in the options of the factory: createQueryParams(config, keyFn, { location })
+ */
+export type QueryLocation = {
+  /** current query string: "?a=b" or "" */
+  getSearch: () => string;
+  /** writes the query string ("a=b", without "?"). history: replace the current entry or add a new one */
+  setSearch: (search: string, history: "replace" | "push") => void;
+  /** listener has to be called after every change, also after own setSearch(). Returns unsubscribe */
+  subscribe: (listener: () => void) => () => void;
 };
 
 export type QueryParamsOptions = {
+  /** where the query string lives, see QueryLocation. Default: the address bar of the browser */
+  location?: QueryLocation;
   /**
    * Called when "decode" of a param throws on a value from the url. The library has already
    * replaced the value with the default of the param - this is only to see it, e.g. during development:
@@ -459,5 +482,15 @@ export default function createQueryParams<C extends Record<string, unknown>, Ctx
   }
 
   // inside ctx is always passed on; whether the caller has to give it is decided by the types (CtxArg)
-  return { urlKey, urlKeys, separate, remove, decode, diff, apply, historyMode } as unknown as QueryParams<C, Ctx>;
+  return {
+    urlKey,
+    urlKeys,
+    separate,
+    remove,
+    decode,
+    diff,
+    apply,
+    historyMode,
+    location: options.location,
+  } as unknown as QueryParams<C, Ctx>;
 }

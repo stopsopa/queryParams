@@ -1,12 +1,13 @@
 import { useMemo, useSyncExternalStore } from "react";
 
 import createQueryParams from "../core/queryParams.ts";
-import createLocationStore, { onLocationChange } from "../core/locationStore.ts";
+import createLocationStore, { browserLocation } from "../core/locationStore.ts";
 
 import type {
   KeyFn,
   ParamConfig,
   ParamUpdates,
+  QueryLocation,
   QueryParams,
   QueryParamsOptions,
   ReadableURLSearchParams,
@@ -70,16 +71,21 @@ type UseQueryParams<C, Ctx> = [Ctx] extends [undefined]
 
 // ─── useLocationSearch ───────────────────────────────────────────────────────
 
-const getSearch = () => window.location.search;
 const getServerSearch = () => "";
 
 /**
  * Current query string of the page ("?a=b" or ""). Rerenders the component on EVERY change of the url.
  * For the rare component which needs the whole url (e.g. a list of instances derived from the keys
  * present in the url). For values use useQueryParams() - it rerenders only for its own keys.
+ * With a "location" other than the address bar (see options of createUseQueryParams) pass the same one here.
  */
-export function useLocationSearch(): string {
-  return useSyncExternalStore(onLocationChange, getSearch, getServerSearch);
+export function useLocationSearch(location: QueryLocation = browserLocation): string {
+  // on the server: "" for the address bar (there is none), the real value for any other location
+  return useSyncExternalStore(
+    location.subscribe,
+    location.getSearch,
+    location === browserLocation ? getServerSearch : location.getSearch,
+  );
 }
 
 // ─── Factory ─────────────────────────────────────────────────────────────────
@@ -89,7 +95,8 @@ export function useLocationSearch(): string {
  * createUseQueryParams(config, keyFn)    useQueryParams(ctx) - ctx is required, its type is the type
  *                                        of the second argument of keyFn (keep it a string or a number)
  *
- * Optional third argument: { onError } - see QueryParamsOptions in core/queryParams.ts.
+ * Optional third argument: { onError, location } - see QueryParamsOptions in core/queryParams.ts.
+ * location: where the query string lives when it is not the address bar (hash router, tests, server).
  *
  * Returns also "qp": pure functions of core/queryParams.ts for the same config (qp.apply() to build links ...).
  */
@@ -111,7 +118,13 @@ export function createUseQueryParams<C extends Record<string, unknown>, Ctx = un
     // cheap, no side effects: the store starts listening to the url when React subscribes to it
     const store = useMemo(() => createLocationStore(loose, ctx), [ctx]);
 
-    const params = useSyncExternalStore(store.subscribe, store.getParams, getServerParams);
+    // On the server: defaults for the address bar (there is none), real values for a location
+    // given in the options (createMemoryLocation(search of the request)).
+    const params = useSyncExternalStore(
+      store.subscribe,
+      store.getParams,
+      loose.location ? store.getParams : getServerParams,
+    );
 
     return useMemo(
       () => ({
