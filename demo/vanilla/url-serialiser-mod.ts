@@ -136,27 +136,6 @@ function createItem(i: number) {
 
   checkboxB.addEventListener("change", () => store.setParam("checkboxB", checkboxB.checked));
 
-  element.querySelector<HTMLElement>('[data-testid="reconfigure"]')!.addEventListener("click", () => {
-    // all of these changes in one go - one url change, one render
-    if (store.getParams().radio === "radio2") {
-      store.setParams({
-        text: `text-${i} second state`,
-        radio: "radio3",
-        multiSelect: [selectOptions[1], selectOptions[selectOptions.length - 2]],
-        checkboxA: true,
-        checkboxB: false,
-      });
-      return;
-    }
-    store.setParams({
-      text: `text-${i}`,
-      radio: "radio2",
-      multiSelect: [selectOptions[0], selectOptions[selectOptions.length - 1]],
-      checkboxA: false,
-      checkboxB: true,
-    });
-  });
-
   element.querySelector<HTMLElement>('[data-testid="delete"]')!.addEventListener("click", () => {
     // everything except the keys belonging to index i
     navigate(qp.remove(window.location.search, i));

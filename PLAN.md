@@ -288,10 +288,10 @@ readable url) and `example B` (every field set the other way) - then `up ..` (ho
 other flavour of the same demo carrying the current query string, and `source`.
 
 - **UrlSerialiser Demo**: one form (text, radio group, multiple choice, two checkboxes) bound to the URL
-  with short keys (`t`, `r`, `m`, `c1`, `c2`), "Reconfigure" (`setParams`), "Reset to defaults" (`null`), dump of `params` and `diff`.
+  with short keys (`t`, `r`, `m`, `c1`, `c2`), dump of `params` and `diff`.
   React: `createUseQueryParams`. Native JS: `createQueryParams` + `createLocationStore`.
 - **UrlSerialiser Mod Demo**: the same form repeated per index with short indexed keys
-  (`t-1`, `r-1`, `m-1`, `c1-1`, `c2-1`), "Add component", "Delete #i", "Reconfigure #i",
+  (`t-1`, `r-1`, `m-1`, `c1-1`, `c2-1`), "Add component", "Delete #i",
   dump of `params` and the instance's own query slice.
   React: `modURLSearchParams` with `React.memo` children. Native JS: one `createLocationStore(qp, i)` per instance.
 
@@ -338,7 +338,7 @@ Changes made while porting:
   `pnpm preview`), so native JS pages are tested exactly as shipped.
   - One spec per demo, executed for both flavours. Scenarios: defaults, state restored from the URL,
     every control writes to the URL, default removes the key, foreign key survives, `setParams`, reload,
-    Mod: add / delete / reconfigure and isolation of instances, cross-flavour (URL from one flavour opens
+    Mod: add / delete and isolation of instances, cross-flavour (URL from one flavour opens
     with the same state in the other).
   - Homepage: all four links work; the library files are served from `queryparams/`.
 - `pnpm typecheck` (`tsc -b`), `pnpm lint`.

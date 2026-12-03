@@ -115,18 +115,7 @@ checkboxA.addEventListener("change", () => store.setParam("checkboxA", checkboxA
 
 checkboxB.addEventListener("change", () => store.setParam("checkboxB", checkboxB.checked));
 
-document.querySelector<HTMLElement>('[data-testid="reconfigure"]')!.addEventListener("click", () =>
-  // many params, one url change
-  store.setParams({
-    text: "reconfigured",
-    radio: "option3",
-    multiSelect: ["item2", "item4"],
-    checkboxA: true,
-    checkboxB: false,
-  }),
-);
-
-document.querySelector<HTMLElement>('[data-testid="reset"]')!.addEventListener("click", () =>
-  // null = back to default = key removed from the url
-  store.setParams({ text: null, radio: null, multiSelect: null, checkboxA: null, checkboxB: null }),
-);
+// there is also store.setParams() to change many params in one go (one url change, one render):
+// store.setParams({ text: "abc", radio: "option2" });
+// null = back to default (key removed from the url):
+// store.setParams({ text: null, radio: null });

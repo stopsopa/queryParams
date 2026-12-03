@@ -223,7 +223,7 @@ const ChildComponent = React.memo(function ChildComponent({
   navigate: NavigateFunction;
   onDelete: (i: number) => void;
 }) {
-  const { params, updatedURLSearchParams, setParam, setParams } = useQueryParams(search, navigate, i);
+  const { params, updatedURLSearchParams, setParam } = useQueryParams(search, navigate, i);
 
   console.log(`render child ${i} >${search}<`);
 
@@ -311,37 +311,6 @@ const ChildComponent = React.memo(function ChildComponent({
         </div>
 
         <div className="qp-toolbar">
-          <button
-            type="button"
-            data-testid="reconfigure"
-            onClick={() => {
-              /**
-               * That will trigger all of these changes in one go
-               *
-               * see console.log in chrome developer tools - only one render
-               */
-              if (params.radio === "radio2") {
-                setParams({
-                  text: `text-${i} second state`,
-                  radio: "radio3",
-                  multiSelect: [selectOptions[1], selectOptions[selectOptions.length - 2]],
-                  checkboxA: true,
-                  checkboxB: false,
-                });
-
-                return;
-              }
-              setParams({
-                text: `text-${i}`,
-                radio: "radio2",
-                multiSelect: [selectOptions[0], selectOptions[selectOptions.length - 1]],
-                checkboxA: false,
-                checkboxB: true,
-              });
-            }}
-          >
-            Reconfigure #{i}
-          </button>
           <button type="button" className="secondary" data-testid="delete" onClick={() => onDelete(i)}>
             Delete #{i}
           </button>

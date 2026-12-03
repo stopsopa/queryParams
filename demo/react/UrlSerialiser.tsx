@@ -65,8 +65,13 @@ export default function UrlSerialiser() {
   const location = useLocation();
   const navigate = useNavigate();
 
-  // with navigate passed the hook writes to the url on its own: setParam() / setParams() is all we need
-  const { params, diff, setParam, setParams } = useQueryParams(location.search, navigate);
+  // with navigate passed the hook writes to the url on its own: setParam() is all we need
+  const { params, diff, setParam } = useQueryParams(location.search, navigate);
+
+  // there is also setParams() to change many params in one go (one url change, one render):
+  // setParams({ text: "abc", radio: "option2" });
+  // null = back to default (key removed from the url):
+  // setParams({ text: null, radio: null });
 
   return (
     <div>
@@ -181,37 +186,6 @@ export default function UrlSerialiser() {
               onChange={(e) => setParam("checkboxB", e.target.checked)}
             />
             <label htmlFor="checkboxB">Checkbox B (default: on)</label>
-          </div>
-
-          <div className="qp-toolbar">
-            <button
-              type="button"
-              data-testid="reconfigure"
-              onClick={() =>
-                // many params, one url change
-
-                setParams({
-                  text: "reconfigured",
-                  radio: "option3",
-                  multiSelect: ["item2", "item4"],
-                  checkboxA: true,
-                  checkboxB: false,
-                })
-              }
-            >
-              Reconfigure
-            </button>
-            <button
-              type="button"
-              className="secondary"
-              data-testid="reset"
-              onClick={() =>
-                // null = back to default = key removed from the url
-                setParams({ text: null, radio: null, multiSelect: null, checkboxA: null, checkboxB: null })
-              }
-            >
-              Reset to defaults
-            </button>
           </div>
         </form>
 

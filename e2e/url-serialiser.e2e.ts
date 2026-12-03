@@ -84,28 +84,6 @@ for (const flavour of flavours) {
       await expectDump(item, { params: defaults, diff: {} });
     });
 
-    test("setParams: many params at once and reset", async ({ page }) => {
-      await page.goto(`${url}?foreign=stays`);
-      const item = page.getByTestId("item");
-
-      await item.getByTestId("reconfigure").click();
-      await expectQuery(page, {
-        foreign: "stays",
-        t: "reconfigured",
-        r: "option3",
-        m: "item2,item4",
-        c1: "true",
-        c2: "false",
-      });
-      await expect(item.getByTestId("text")).toHaveValue("reconfigured");
-      await expect(item.getByTestId("multi-item2")).toBeChecked();
-
-      await item.getByTestId("reset").click();
-      await expectQuery(page, { foreign: "stays" });
-      await expect(item.getByTestId("text")).toHaveValue("");
-      await expectDump(item, { params: defaults, diff: {} });
-    });
-
     test("url stays readable: : , / are not percent encoded", async ({ page }) => {
       await page.goto(url);
       const text = page.getByTestId("item").getByTestId("text");
@@ -174,13 +152,13 @@ for (const flavour of flavours) {
     test(`url opens with the same state in ${other(flavour)}`, async ({ page }) => {
       await page.goto(url);
       const item = page.getByTestId("item");
-      await item.getByTestId("reconfigure").click();
-      await expect(item.getByTestId("text")).toHaveValue("reconfigured");
+      await page.getByTestId("example-b").click();
+      await expect(item.getByTestId("text")).toHaveValue("hello");
       const dump = await editorValue(item.getByTestId("dump"));
 
       await page.getByTestId("other-flavour").click();
       await expect(page).toHaveURL(new RegExp(`/demo/${other(flavour)}/url-serialiser\\.html\\?`));
-      await expect(item.getByTestId("text")).toHaveValue("reconfigured");
+      await expect(item.getByTestId("text")).toHaveValue("hello");
       await expectDump(item, JSON.parse(dump!));
     });
   });

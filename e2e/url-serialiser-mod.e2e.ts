@@ -78,26 +78,6 @@ for (const flavour of flavours) {
       await expectQuery(page, { foreign: "stays", "t-1": "aaa", "t-2": "changed", "m-2": "item1,item3" });
     });
 
-    test("reconfigure: many params in one go, toggles between two states", async ({ page }) => {
-      await page.goto(`${url}?t-1=aaa&t-2=bbb`);
-      const two = page.getByTestId("item-2");
-
-      await two.getByTestId("reconfigure").click();
-      await expectQuery(page, { "t-1": "aaa", "t-2": "text-2", "r-2": "radio2", "m-2": "item1,item4" });
-      await expect(two.getByTestId("text")).toHaveValue("text-2");
-
-      await two.getByTestId("reconfigure").click();
-      await expectQuery(page, {
-        "t-1": "aaa",
-        "t-2": "text-2 second state",
-        "r-2": "radio3",
-        "m-2": "item2,item3",
-        "c1-2": "1",
-        "c2-2": "0",
-      });
-      await expect(two.getByTestId("text")).toHaveValue("text-2 second state");
-    });
-
     test("delete removes only keys of that component", async ({ page }) => {
       await page.goto(`${url}?t-1=aaa&r-1=radio2&t-2=bbb&c1-2=1&foreign=stays`);
       await page.getByTestId("item-1").getByTestId("delete").click();
@@ -175,17 +155,18 @@ for (const flavour of flavours) {
 
     test("state survives reload", async ({ page }) => {
       await page.goto(`${url}?t-1=aaa`);
-      await page.getByTestId("item-1").getByTestId("reconfigure").click();
-      await expect(page.getByTestId("item-1").getByTestId("text")).toHaveValue("text-1");
+      await page.getByTestId("item-1").getByTestId("text").fill("text-1");
+      await page.getByTestId("item-1").getByTestId("radio-radio2").check();
+      await expectQuery(page, { "t-1": "text-1", "r-1": "radio2" });
       await page.reload();
       await expect(page.getByTestId("item-1").getByTestId("text")).toHaveValue("text-1");
       await expect(page.getByTestId("item-1").getByTestId("radio-radio2")).toBeChecked();
     });
 
     test(`url opens with the same state in ${other(flavour)}`, async ({ page }) => {
-      await page.goto(`${url}?t-1=aaa&t-3=cccc`);
-      await page.getByTestId("item-3").getByTestId("reconfigure").click();
-      await expect(page.getByTestId("item-3").getByTestId("text")).toHaveValue("text-3");
+      await page.goto(url);
+      await page.getByTestId("example-b").click();
+      await expect(page.getByTestId("item-3").getByTestId("text")).toHaveValue("dddd");
       const dumps = [
         await editorValue(page.getByTestId("item-1").getByTestId("dump")),
         await editorValue(page.getByTestId("item-3").getByTestId("dump")),
@@ -193,7 +174,7 @@ for (const flavour of flavours) {
 
       await page.getByTestId("other-flavour").click();
       await expect(page).toHaveURL(new RegExp(`/demo/${other(flavour)}/url-serialiser-mod\\.html\\?`));
-      await expect(page.getByTestId("item-3").getByTestId("text")).toHaveValue("text-3");
+      await expect(page.getByTestId("item-3").getByTestId("text")).toHaveValue("dddd");
       await expectDump(page.getByTestId("item-1"), JSON.parse(dumps[0]));
       await expectDump(page.getByTestId("item-3"), JSON.parse(dumps[1]));
     });
