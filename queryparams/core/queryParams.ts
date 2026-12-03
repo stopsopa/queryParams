@@ -9,7 +9,7 @@ import { mergeURLSearchParams } from "./toolsURLSearchParams.ts";
  *     text:  { default: "",    getParam: "t", encode: (v) => v, decode: (v) => v },
  *     open:  { default: false, getParam: "o", encode: (v) => (v ? "1" : "0"), decode: (v) => v === "1" },
  *   },
- *   (key, i?: number) => `${key}-${i}`, // optional: final url key, here "t-1", "o-1"
+ *   (key, i: number) => `${key}-${i}`, // optional: final url key, here "t-1", "o-1" (then the index is required below)
  * );
  *
  * qp.decode("?t-1=abc&x=1", 1);                    // { text: "abc", open: false }
@@ -23,24 +23,47 @@ import { mergeURLSearchParams } from "./toolsURLSearchParams.ts";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
+/**
+ * Definition of one param. The same shape in every flavour (core, locationStore, both React hooks),
+ * so one config object can be used with any of them.
+ *
+ * The type of the param is taken from "default" only - arguments of encode / decode don't have
+ * to be annotated:   { default: "", encode: (value) => value, decode: (value) => value }
+ * (NoInfer: result of decode is checked against that type, but can't change it - otherwise
+ * a decode returning "any", like JSON.parse(), would turn the param into "any". Needs TypeScript 5.4+)
+ */
 export type ParamDef<T> = {
   /** value used when the key is not present in the url; its type is the type of the param */
   default: T;
-  /** key used in the url; when omitted the name of the param in the config is used */
+  /** key used in the url; when omitted the name of the param in the config is used. Keep it short. */
   getParam?: string;
   encode: (value: T) => string;
-  decode: (value: string) => T;
+  decode: (value: string) => NoInfer<T>;
 };
 
+/** C: names of the params with the types of their values, e.g. { text: string; open: boolean } */
 export type ParamConfig<C> = { [K in keyof C]: ParamDef<C[K]> };
 
-/** builds the final url key from the base key and a context (usually an index of a repeated component) */
-export type KeyFn<Ctx> = (key: string, ctx?: Ctx) => string;
+/**
+ * Builds the final url key from the base key and a context (usually an index of a repeated component):
+ *   (key, i: number) => `${key}-${i}`
+ */
+export type KeyFn<Ctx> = (key: string, ctx: Ctx) => string;
+
+/**
+ * The "ctx" argument at the end of every function which takes it:
+ *   config without key function  ->  no such argument
+ *   config with key function     ->  REQUIRED (forgetting it would silently produce keys like "t-undefined")
+ */
+export type CtxArg<Ctx> = [Ctx] extends [undefined] ? [ctx?: undefined] : [ctx: Ctx];
 
 /** null resets the param to its default (removes the key from the url), undefined is ignored */
 export type ParamUpdates<C> = { [K in keyof C]?: C[K] | null };
 
 export type SearchInput = string | URLSearchParams;
+
+/** function which writes the query string to the url, e.g. navigate from useNavigate() of react-router */
+export type Navigate = (to: { search: string }, options?: { replace?: boolean }) => void;
 
 // ─── extractSearchParams ─────────────────────────────────────────────────────
 
@@ -52,7 +75,7 @@ export type SearchInput = string | URLSearchParams;
  *   - bare pairs:     "foo=bar&baz=qux"
  *   - URLSearchParams
  */
-export function extractSearchParams(input: SearchInput): URLSearchParams {
+export function extractSearchParams(input: SearchInput): ReadableURLSearchParams {
   if (typeof input !== "string") {
     return new ReadableURLSearchParams(input);
   }
@@ -168,27 +191,31 @@ export class ReadableURLSearchParams extends URLSearchParams {
 
 // ─── Factory ─────────────────────────────────────────────────────────────────
 
-export type QueryParams<C, Ctx = unknown> = {
+export type QueryParams<C, Ctx = undefined> = {
   /** final url key of one param, e.g. urlKey("text", 1) -> "t-1" */
-  urlKey: (name: keyof C, ctx?: Ctx) => string;
+  urlKey: (name: keyof C, ...ctx: CtxArg<Ctx>) => string;
   /** all url keys governed by this config for given ctx */
-  urlKeys: (ctx?: Ctx) => string[];
+  urlKeys: (...ctx: CtxArg<Ctx>) => string[];
   /** only governed keys, sorted. Foreign keys are dropped from the result. */
-  separate: (search: SearchInput, ctx?: Ctx) => URLSearchParams;
+  separate: (search: SearchInput, ...ctx: CtxArg<Ctx>) => ReadableURLSearchParams;
   /** opposite of separate: everything EXCEPT the governed keys (e.g. to remove one instance of a component) */
-  remove: (search: SearchInput, ctx?: Ctx) => URLSearchParams;
+  remove: (search: SearchInput, ...ctx: CtxArg<Ctx>) => ReadableURLSearchParams;
   /** decoded and typed values, defaults filled in */
-  decode: (search: SearchInput, ctx?: Ctx) => C;
+  decode: (search: SearchInput, ...ctx: CtxArg<Ctx>) => C;
   /** only the params whose value differs from its default */
-  diff: (search: SearchInput, ctx?: Ctx) => Partial<C>;
+  diff: (search: SearchInput, ...ctx: CtxArg<Ctx>) => Partial<C>;
   /**
    * Returns NEW URLSearchParams with updates applied. Input is not mutated.
    * Value equal to default (or null) removes the key. Foreign keys are kept untouched.
    */
-  apply: (search: SearchInput, updates: ParamUpdates<C>, ctx?: Ctx) => URLSearchParams;
+  apply: (search: SearchInput, updates: ParamUpdates<C>, ...ctx: CtxArg<Ctx>) => ReadableURLSearchParams;
 };
 
-export default function createQueryParams<C extends Record<string, unknown>, Ctx = unknown>(
+/**
+ * createQueryParams(config)           no key function: functions take no ctx
+ * createQueryParams(config, keyFn)    functions REQUIRE ctx - its type is the type of the second argument of keyFn
+ */
+export default function createQueryParams<C extends Record<string, unknown>, Ctx = undefined>(
   config: ParamConfig<C>,
   keyFn?: KeyFn<Ctx>,
 ): QueryParams<C, Ctx> {
@@ -198,28 +225,28 @@ export default function createQueryParams<C extends Record<string, unknown>, Ctx
     return JSON.stringify(value) === JSON.stringify(config[name].default);
   }
 
-  function urlKey(name: keyof C, ctx?: Ctx): string {
+  function urlKey(name: keyof C, ctx: Ctx): string {
     const base = config[name].getParam ?? (name as string);
     return keyFn ? keyFn(base, ctx) : base;
   }
 
-  function urlKeys(ctx?: Ctx): string[] {
+  function urlKeys(ctx: Ctx): string[] {
     return names.map((name) => urlKey(name, ctx));
   }
 
-  function separate(search: SearchInput, ctx?: Ctx): URLSearchParams {
+  function separate(search: SearchInput, ctx: Ctx): ReadableURLSearchParams {
     return new ReadableURLSearchParams(
       mergeURLSearchParams(new URLSearchParams(), urlKeys(ctx), extractSearchParams(search)),
     );
   }
 
-  function remove(search: SearchInput, ctx?: Ctx): URLSearchParams {
+  function remove(search: SearchInput, ctx: Ctx): ReadableURLSearchParams {
     const next = extractSearchParams(search);
     urlKeys(ctx).forEach((key) => next.delete(key));
     return next;
   }
 
-  function decode(search: SearchInput, ctx?: Ctx): C {
+  function decode(search: SearchInput, ctx: Ctx): C {
     const params = extractSearchParams(search);
     const result = {} as C;
     for (const name of names) {
@@ -229,7 +256,7 @@ export default function createQueryParams<C extends Record<string, unknown>, Ctx
     return result;
   }
 
-  function diff(search: SearchInput, ctx?: Ctx): Partial<C> {
+  function diff(search: SearchInput, ctx: Ctx): Partial<C> {
     const all = decode(search, ctx);
     const result: Partial<C> = {};
     for (const name of names) {
@@ -240,7 +267,7 @@ export default function createQueryParams<C extends Record<string, unknown>, Ctx
     return result;
   }
 
-  function apply(search: SearchInput, updates: ParamUpdates<C>, ctx?: Ctx): URLSearchParams {
+  function apply(search: SearchInput, updates: ParamUpdates<C>, ctx: Ctx): ReadableURLSearchParams {
     const next = extractSearchParams(search);
     for (const name of names) {
       const value = updates[name];
@@ -257,5 +284,6 @@ export default function createQueryParams<C extends Record<string, unknown>, Ctx
     return next;
   }
 
-  return { urlKey, urlKeys, separate, remove, decode, diff, apply };
+  // inside ctx is always passed on; whether the caller has to give it is decided by the types (CtxArg)
+  return { urlKey, urlKeys, separate, remove, decode, diff, apply } as unknown as QueryParams<C, Ctx>;
 }

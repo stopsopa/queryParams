@@ -73,7 +73,7 @@ const { useQueryParams, separateIndexedSearchParams, removeIndexedSearchParams }
     },
   },
   // final key in the url for component with index i: t-1, r-1, m-1, c1-1, c2-1
-  (key, i?: number) => `${key}-${i}`,
+  (key, i: number) => `${key}-${i}`,
 );
 
 export default function ParentComponent() {

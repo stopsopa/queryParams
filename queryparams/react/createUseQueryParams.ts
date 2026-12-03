@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import createQueryParams, { extractSearchParams } from "../core/queryParams.ts";
 
-import type { ParamConfig, ParamUpdates } from "../core/queryParams.ts";
+import type { Navigate, ParamConfig, ParamUpdates, ReadableURLSearchParams } from "../core/queryParams.ts";
 
 /**
  * React flavour with local copy of the state. Two ways of use:
@@ -13,8 +13,8 @@ import type { ParamConfig, ParamUpdates } from "../core/queryParams.ts";
  *                                               what to do with it (own router api, "Apply" button...)
  *
  * const useQueryParams = createUseQueryParams({
- *   text:     { default: "",    getParam: "t", encode: (v: string) => v, decode: (v: string) => v },
- *   checkbox: { default: false, getParam: "c", encode: (v: boolean) => (v ? "1" : "0"), decode: (v: string) => v === "1" },
+ *   text:     { default: "",    getParam: "t", encode: (v) => v, decode: (v) => v },
+ *   checkbox: { default: false, getParam: "c", encode: (v) => (v ? "1" : "0"), decode: (v) => v === "1" },
  * });
  *
  * // in component (react-router: const location = useLocation(); const navigate = useNavigate();)
@@ -30,58 +30,27 @@ import type { ParamConfig, ParamUpdates } from "../core/queryParams.ts";
  * myRouter.replace(`?${next}`);
  */
 
-// ---- Type Utilities ----
+// ---- Types ----
 
-export type Navigate = (to: { search: string }, options?: { replace?: boolean }) => void;
+export type { Navigate };
 
-// decode returns `unknown` instead of `T` on purpose: when decode returns `any`
-// (e.g. JSON.parse) it would poison the inference of T. This way T is inferred
-// from `default` (and encode) only.
-type ParamValueInput<T> = {
-  default: T;
-  /** key used in the url; when omitted the name of the param in the config is used. Keep it short. */
-  getParam?: string;
-  encode: (value: T) => string;
-  decode: (value: string) => unknown;
-};
-
-type ParamConfigInput = {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  [key: string]: ParamValueInput<any>;
-};
-
-type InferParamTypes<C extends ParamConfigInput> = {
-  [K in keyof C]: C[K] extends ParamValueInput<infer T> ? T : never;
-};
-
-type SetParam<C extends ParamConfigInput> = <K extends keyof C>(
-  key: K,
-  value?: InferParamTypes<C>[K] | null,
-) => URLSearchParams;
-
-type SetParams<C extends ParamConfigInput> = (
-  updates: Partial<{ [K in keyof C]: InferParamTypes<C>[K] | null | undefined }>,
-) => URLSearchParams;
-
-type UseQueryParamsReturn<C extends ParamConfigInput> = {
+type UseQueryParamsReturn<C> = {
   /** all current values (decoded from URL or defaulted) */
-  params: InferParamTypes<C>;
+  params: C;
   /** only keys that differ from their default */
-  diff: Partial<InferParamTypes<C>>;
-  /** returns new URLSearchParams with a single key updated and triggers rerender */
-  setParam: SetParam<C>;
+  diff: Partial<C>;
+  /** returns new URLSearchParams with a single key updated and triggers rerender. null / undefined = back to default */
+  setParam: <K extends keyof C>(key: K, value?: C[K] | null) => ReadableURLSearchParams;
   /** returns new URLSearchParams with multiple keys updated and triggers rerender */
-  setParams: SetParams<C>;
+  setParams: (updates: { [K in keyof C]?: C[K] | null }) => ReadableURLSearchParams;
   /** internal state: all keys of the url passed to the hook (also the foreign ones) with updates applied */
-  updatedURLSearchParams: URLSearchParams;
+  updatedURLSearchParams: ReadableURLSearchParams;
 };
 
 // ---- createUseQueryParams ----
 
-export function createUseQueryParams<C extends ParamConfigInput>(config: C) {
-  type Values = InferParamTypes<C>;
-
-  const qp = createQueryParams<Values>(config as unknown as ParamConfig<Values>);
+export function createUseQueryParams<C extends Record<string, unknown>>(config: ParamConfig<C>) {
+  const qp = createQueryParams<C>(config);
 
   /**
    * urlInput: full url, path, "?a=b", "a=b" or URLSearchParams.
@@ -101,12 +70,12 @@ export function createUseQueryParams<C extends ParamConfigInput>(config: C) {
       setState({ inputKey, searchParams: updatedURLSearchParams });
     }
 
-    const setParams: SetParams<C> = (updates) => {
-      const normalized: Record<string, unknown> = {};
+    const setParams: UseQueryParamsReturn<C>["setParams"] = (updates) => {
+      const normalized: ParamUpdates<C> = {};
       for (const key in updates) {
         normalized[key] = updates[key] ?? null; // null and undefined -> reset to default
       }
-      const next = qp.apply(updatedURLSearchParams, normalized as ParamUpdates<Values>);
+      const next = qp.apply(updatedURLSearchParams, normalized);
       setState({ inputKey, searchParams: next });
       if (navigate && next.toString() !== updatedURLSearchParams.toString()) {
         navigate({ search: next.toString() }, { replace: true });
@@ -114,7 +83,8 @@ export function createUseQueryParams<C extends ParamConfigInput>(config: C) {
       return next;
     };
 
-    const setParam: SetParam<C> = (key, value) => setParams({ [key]: value } as Parameters<SetParams<C>>[0]);
+    const setParam: UseQueryParamsReturn<C>["setParam"] = (key, value) =>
+      setParams({ [key]: value } as { [K in keyof C]?: C[K] | null });
 
     return {
       params: qp.decode(updatedURLSearchParams),

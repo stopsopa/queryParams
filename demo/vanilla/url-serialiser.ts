@@ -92,6 +92,10 @@ store.subscribe(render);
 
 render();
 
+// Enter in the text input would submit the form: the browser would reload the page with the url
+// built from the fields which have "name" (?radio=option1), erasing our state
+document.querySelector("form")!.addEventListener("submit", (event) => event.preventDefault());
+
 // controls -> url
 text.addEventListener("input", () => store.setParam("text", text.value));
 

@@ -63,7 +63,7 @@ const qp = createQueryParams(
     },
   },
   // final key in the url for component with index i: t-1, r-1, m-1, c1-1, c2-1
-  (key, i?: number) => `${key}-${i}`,
+  (key, i: number) => `${key}-${i}`,
 );
 
 const template = document.querySelector<HTMLTemplateElement>("#item-template")!;
@@ -111,6 +111,10 @@ function createItem(i: number) {
   store.subscribe(render);
 
   render();
+
+  // Enter in the text input would submit the form: the browser would reload the page with the url
+  // built from the fields which have "name" (?radio-1=radio1), erasing our state
+  element.querySelector("form")!.addEventListener("submit", (event) => event.preventDefault());
 
   text.addEventListener("input", () => store.setParam("text", text.value));
 

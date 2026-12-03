@@ -165,6 +165,14 @@ for (const flavour of flavours) {
       expect(new URL(page.url()).search).toBe("");
     });
 
+    test("Enter in the text input does not submit the form", async ({ page }) => {
+      await page.goto(`${url}?t-1=abc&r-1=radio2&foreign=stays`);
+      const item = page.getByTestId("item-1");
+      await item.getByTestId("text").press("Enter");
+      await item.getByTestId("checkboxA").check(); // gives a submitted form time to reload the page
+      await expectQuery(page, { "t-1": "abc", "r-1": "radio2", foreign: "stays", "c1-1": "1" });
+    });
+
     test("state survives reload", async ({ page }) => {
       await page.goto(`${url}?t-1=aaa`);
       await page.getByTestId("item-1").getByTestId("reconfigure").click();

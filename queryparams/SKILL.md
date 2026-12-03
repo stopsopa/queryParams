@@ -156,6 +156,8 @@ Behaviour you can rely on:
 - **Readable urls.** `:` `,` `/` are written as they are (`?p=https://a/b,c:d`), not as `%3A` `%2C` `%2F`.
   Automatic, nothing to call or remember.
 - **Types come from `default`.** `params.page` is `number`, `setParam("page", "2")` is a type error.
+  Arguments of `encode` / `decode` need no annotations. The same config object works in every flavour.
+  Needs TypeScript 5.4 or newer.
 - Writes use "replace" (no new history entry per keystroke).
 
 ## 3. Native JS / TypeScript without a framework
@@ -250,7 +252,7 @@ export default function Filters() {
 }
 ```
 
-`getParam` is required in this flavour (keep it short). Hook returns `params`, `setParam`, `setParams` and
+Hook returns `params`, `setParam`, `setParams` and
 `updatedURLSearchParams` (only the keys governed by the hook).
 
 **Required with react-router 7 when controls are bound to the url:**
@@ -266,6 +268,7 @@ input jumps to the end.
 ### Many instances of one component on a page
 
 Pass a key function as the second argument of the factory and an index (or id) as the third argument of the hook.
+Once the key function is there, TypeScript requires the index everywhere (forgetting it is a compile error).
 
 ```tsx
 const { useQueryParams, separateIndexedSearchParams, removeIndexedSearchParams } = modURLSearchParams(
@@ -273,7 +276,7 @@ const { useQueryParams, separateIndexedSearchParams, removeIndexedSearchParams }
     text: { default: "", getParam: "t", encode: (value) => value, decode: (value) => value },
     open: { default: false, getParam: "o", encode: (value) => (value ? "1" : "0"), decode: (value) => value === "1" },
   },
-  (key, i?: number) => `${key}-${i}`, // url keys: t-1, o-1, t-2, o-2 ...
+  (key, i: number) => `${key}-${i}`, // url keys: t-1, o-1, t-2, o-2 ...
 );
 
 function Parent() {
@@ -326,23 +329,17 @@ one instance does not rerender the others.
 ## 5. React: hook with local state (`createUseQueryParams`)
 
 Second React flavour. Used the same way, differences: it also returns `diff` (only the values
-different than default), the first argument can be any url-like string, `getParam` is optional
-(falls back to the name of the param), and there is no key function (not for repeated components).
+different than default), the first argument can be any url-like string, and there is no key
+function (not for repeated components). The config is the same.
 
 ```tsx
 import { useLocation, useNavigate } from "react-router-dom";
 
 import { createUseQueryParams } from "./queryparams/react/createUseQueryParams.ts";
 
-// arguments of encode / decode have to be annotated in this flavour
 const useQueryParams = createUseQueryParams({
-  text: { default: "", getParam: "t", encode: (value: string) => value, decode: (value: string) => value },
-  open: {
-    default: false,
-    getParam: "o",
-    encode: (value: boolean) => (value ? "1" : "0"),
-    decode: (value: string) => value === "1",
-  },
+  text: { default: "", getParam: "t", encode: (value) => value, decode: (value) => value },
+  open: { default: false, getParam: "o", encode: (value) => (value ? "1" : "0"), decode: (value) => value === "1" },
 });
 
 export default function Filters() {
@@ -379,10 +376,10 @@ import createQueryParams from "./queryparams/core/queryParams.ts";
 
 const qp = createQueryParams(
   {
-    text: { default: "", getParam: "t", encode: (v: string) => v, decode: (v: string) => v },
-    open: { default: false, getParam: "o", encode: (v: boolean) => (v ? "1" : "0"), decode: (v: string) => v === "1" },
+    text: { default: "", getParam: "t", encode: (v) => v, decode: (v) => v },
+    open: { default: false, getParam: "o", encode: (v) => (v ? "1" : "0"), decode: (v) => v === "1" },
   },
-  (key, i?: number) => `${key}-${i}`, // optional
+  (key, i: number) => `${key}-${i}`, // optional. With it the index is the required last argument below
 );
 
 // read

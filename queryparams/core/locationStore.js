@@ -15,7 +15,9 @@ function onLocationChange(listener) {
     window.removeEventListener("popstate", listener);
   };
 }
-function createLocationStore(qp, ctx) {
+function createLocationStore(queryParams, ...ctxArg) {
+  const qp = queryParams;
+  const ctx = ctxArg[0];
   const listeners = /* @__PURE__ */ new Set();
   const getSearchParams = () => qp.separate(window.location.search, ctx);
   const getParams = () => qp.decode(window.location.search, ctx);

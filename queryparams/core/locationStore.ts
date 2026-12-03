@@ -1,6 +1,6 @@
 import { extractSearchParams, stringifySearchParams } from "./queryParams.ts";
 
-import type { ParamUpdates, QueryParams } from "./queryParams.ts";
+import type { CtxArg, ParamUpdates, QueryParams, ReadableURLSearchParams } from "./queryParams.ts";
 
 /**
  * Browser binding for pages without a framework: the url of the page is the state.
@@ -48,7 +48,7 @@ export type LocationStore<C> = {
   /** only the params different than default */
   getDiff: () => Partial<C>;
   /** only the keys governed by this store, sorted */
-  getSearchParams: () => URLSearchParams;
+  getSearchParams: () => ReadableURLSearchParams;
   setParam: <K extends keyof C>(name: K, value: C[K] | null) => void;
   setParams: (updates: ParamUpdates<C>) => void;
   /** listener is called only when the part of the url governed by this store changes */
@@ -56,7 +56,18 @@ export type LocationStore<C> = {
   destroy: () => void;
 };
 
-export default function createLocationStore<C, Ctx = unknown>(qp: QueryParams<C, Ctx>, ctx?: Ctx): LocationStore<C> {
+/**
+ * createLocationStore(qp)        config without key function
+ * createLocationStore(qp, i)     config with key function: the index (ctx) is required
+ */
+export default function createLocationStore<C, Ctx = undefined>(
+  queryParams: QueryParams<C, Ctx>,
+  ...ctxArg: CtxArg<Ctx>
+): LocationStore<C> {
+  // inside ctx is always passed on; whether the caller has to give it is decided by the types (CtxArg)
+  const qp = queryParams as unknown as QueryParams<C, unknown>;
+  const ctx: unknown = ctxArg[0];
+
   const listeners = new Set<(params: C) => void>();
 
   const getSearchParams = () => qp.separate(window.location.search, ctx);

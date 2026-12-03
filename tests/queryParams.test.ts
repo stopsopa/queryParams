@@ -95,7 +95,7 @@ describe("readable toString() of everything the library returns", () => {
 });
 
 describe("remove", () => {
-  const qp = createQueryParams(config, (key, i?: number) => `${key}-${i}`);
+  const qp = createQueryParams(config, (key, i: number) => `${key}-${i}`);
 
   it("removes only governed keys of given ctx", () => {
     assert.strictEqual(qp.remove("?t-1=one&t-2=two&flag-2=0&x=1", 2).toString(), "t-1=one&x=1");
@@ -152,7 +152,7 @@ describe("createQueryParams - without keyFn", () => {
 });
 
 describe("createQueryParams - with keyFn", () => {
-  const qp = createQueryParams(config, (key, i?: number) => `${key}-${i}`);
+  const qp = createQueryParams(config, (key, i: number) => `${key}-${i}`);
 
   it("urlKeys are indexed", () => {
     assert.deepStrictEqual(qp.urlKeys(2), ["t-2", "m-2", "flag-2"]);
