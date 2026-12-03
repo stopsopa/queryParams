@@ -31,8 +31,7 @@ window.disableStrictMode = () => {
 };
 
 export default function mount(page: ReactNode) {
-  const strict =
-    new URLSearchParams(window.location.search).has("strict") || localStorage.getItem("strict") === "true";
+  const strict = new URLSearchParams(window.location.search).has("strict") || localStorage.getItem("strict") === "true";
 
   console.log(`React Strict Mode is ${strict ? "ON" : "OFF"} - enableStrictMode() / disableStrictMode() to toggle`);
 

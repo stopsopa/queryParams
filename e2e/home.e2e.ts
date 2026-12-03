@@ -26,11 +26,9 @@ test("env vars from .env reach the browser in both flavours", async ({ page }) =
     await page.goto(`./demo/${flavour}/url-serialiser.html`);
     await expect(page.getByTestId("source")).toHaveAttribute("href", `${prefix}${flavour}/${file}`);
   }
-  expect(await page.evaluate(() => Object.keys((window as unknown as { process: { env: object } }).process.env))).toEqual([
-    "PROJECT_NAME",
-    "PUBLIC_GITHUB_BRANCH",
-    "PUBLIC_GITHUB_URL",
-  ]);
+  expect(
+    await page.evaluate(() => Object.keys((window as unknown as { process: { env: object } }).process.env)),
+  ).toEqual(["PROJECT_NAME", "PUBLIC_GITHUB_BRANCH", "PUBLIC_GITHUB_URL"]);
 });
 
 test("library is published as it is", async ({ request }) => {

@@ -1,7 +1,14 @@
 import assert from "node:assert";
 import { describe, it } from "node:test";
 
-import { mergeURLSearchParams, cloneSearchParams, normalizeSearchParams, compareNormalizedSearchParams, sortSearchParamsByKeyThenValue, syncURLSearchParams } from "../queryparams/core/toolsURLSearchParams.ts";
+import {
+  mergeURLSearchParams,
+  cloneSearchParams,
+  normalizeSearchParams,
+  compareNormalizedSearchParams,
+  sortSearchParamsByKeyThenValue,
+  syncURLSearchParams,
+} from "../queryparams/core/toolsURLSearchParams.ts";
 
 /**
  * pnpm test
@@ -138,7 +145,7 @@ describe("cloneSearchParams", () => {
     assert.strictEqual(cloned.toString(), original.toString());
     assert.strictEqual(cloned.get("a"), "1");
     assert.deepStrictEqual(cloned.getAll("a"), ["1", "3"]);
-    
+
     // Verify it is NOT the same object reference
     assert.notStrictEqual(cloned, original);
 
@@ -163,14 +170,14 @@ describe("compareNormalizedSearchParams", () => {
   it("should return true for identical unsorted URLSearchParams", () => {
     const a = new URLSearchParams("z=1&a=2");
     const b = new URLSearchParams("a=2&z=1");
-    
+
     assert.strictEqual(compareNormalizedSearchParams(a, b), true);
   });
 
   it("should return false for different URLSearchParams", () => {
     const a = new URLSearchParams("a=1&b=2");
     const b = new URLSearchParams("a=1&b=3");
-    
+
     assert.strictEqual(compareNormalizedSearchParams(a, b), false);
   });
 
@@ -241,8 +248,8 @@ describe("syncURLSearchParams", () => {
     const governed = ["a", "b"];
 
     const s1 = new URLSearchParams("a=10&b=20"); // both present
-    const s2 = new URLSearchParams("a=100");     // 'b' absent (deleted)
-    const s3 = new URLSearchParams("b=200");     // 'a' absent (deleted), 'b' present
+    const s2 = new URLSearchParams("a=100"); // 'b' absent (deleted)
+    const s3 = new URLSearchParams("b=200"); // 'a' absent (deleted), 'b' present
 
     const r1 = syncURLSearchParams(base, governed, s1);
     assert.strictEqual(r1.toString(), "a=10&b=20");

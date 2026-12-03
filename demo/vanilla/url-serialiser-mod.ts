@@ -61,7 +61,9 @@ const items = document.querySelector<HTMLElement>("#items")!;
 const listElement = document.querySelector<HTMLElement>('[data-testid="list"]')!;
 const otherFlavour = document.querySelector<HTMLAnchorElement>('[data-testid="other-flavour"]')!;
 
-document.querySelector<HTMLAnchorElement>('[data-testid="source"]')!.href = sourceUrl("demo/vanilla/url-serialiser-mod.ts");
+document.querySelector<HTMLAnchorElement>('[data-testid="source"]')!.href = sourceUrl(
+  "demo/vanilla/url-serialiser-mod.ts",
+);
 
 // ─── one instance of the component, bound to its own slice of the url ────────
 

@@ -21,7 +21,9 @@ const root = path.resolve(import.meta.dirname, "..");
 export const envFile = path.resolve(root, process.env.ENVFILE || ".env");
 
 if (!fs.existsSync(envFile)) {
-  throw new Error(`scripts/env.ts: file "${envFile}" doesn't exist (.env is committed to the repository: git checkout .env)`);
+  throw new Error(
+    `scripts/env.ts: file "${envFile}" doesn't exist (.env is committed to the repository: git checkout .env)`,
+  );
 }
 
 process.loadEnvFile(envFile);

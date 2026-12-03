@@ -42,12 +42,12 @@ Because of this the pnpm package (Vite, configs, demos, tests) lives in the repo
 `queryparams/` is one of its directories. That makes the same files reachable from everywhere with plain
 relative paths:
 
-| Consumer                    | How it reaches the library                                                   |
-| --------------------------- | ---------------------------------------------------------------------------- |
-| React demos (Vite)          | `import ... from "../../queryparams/react/modURLSearchParams.ts"`            |
-| native JS demos (browser)   | `import ... from "../../queryparams/core/queryParams.js"` (native ESM)        |
-| unit tests (`node --test`)  | `import ... from "../queryparams/core/queryParams.ts"`                       |
-| published site              | `dist/queryparams/` is a 1:1 copy, same relative paths as in the repository  |
+| Consumer                   | How it reaches the library                                                  |
+| -------------------------- | --------------------------------------------------------------------------- |
+| React demos (Vite)         | `import ... from "../../queryparams/react/modURLSearchParams.ts"`           |
+| native JS demos (browser)  | `import ... from "../../queryparams/core/queryParams.js"` (native ESM)      |
+| unit tests (`node --test`) | `import ... from "../queryparams/core/queryParams.ts"`                      |
+| published site             | `dist/queryparams/` is a 1:1 copy, same relative paths as in the repository |
 
 ### 2.1 Content of `queryparams/`
 
@@ -83,15 +83,15 @@ Source project: `__linked/STOPSOPA__select-component/vite-project/` (`__linked/`
 folder, restored with `ai linkrepo restore __linked.json`). The two canonical demos are the last two
 links of its `src/App.tsx`.
 
-| Source file (under `src/pages/`)       | Here                                                                         |
-| -------------------------------------- | ---------------------------------------------------------------------------- |
-| `UrlSerialiser.tsx`                    | `demo/react/UrlSerialiser.tsx` + `demo/vanilla/url-serialiser.{html,ts}`     |
+| Source file (under `src/pages/`)         | Here                                                                                       |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `UrlSerialiser.tsx`                      | `demo/react/UrlSerialiser.tsx` + `demo/vanilla/url-serialiser.{html,ts}`                   |
 | `params/ModURLSearchParamsComponent.tsx` | `demo/react/ModURLSearchParamsComponent.tsx` + `demo/vanilla/url-serialiser-mod.{html,ts}` |
-| `createUseQueryParams.tsx`             | `queryparams/react/createUseQueryParams.ts` (logic moved to core)            |
-| `params/modURLSearchParams.ts`         | `queryparams/react/modURLSearchParams.ts` (logic moved to core)              |
-| `params/toolsURLSearchParams.ts`       | `queryparams/core/toolsURLSearchParams.ts` (unchanged)                       |
-| `params/toolsURLSearchParams.test.ts`  | `tests/toolsURLSearchParams.test.ts`                                         |
-| `params/skill.md`                      | seed for `queryparams/SKILL.md`                                              |
+| `createUseQueryParams.tsx`               | `queryparams/react/createUseQueryParams.ts` (logic moved to core)                          |
+| `params/modURLSearchParams.ts`           | `queryparams/react/modURLSearchParams.ts` (logic moved to core)                            |
+| `params/toolsURLSearchParams.ts`         | `queryparams/core/toolsURLSearchParams.ts` (unchanged)                                     |
+| `params/toolsURLSearchParams.test.ts`    | `tests/toolsURLSearchParams.test.ts`                                                       |
+| `params/skill.md`                        | seed for `queryparams/SKILL.md`                                                            |
 
 Not ported, because the two canonical demos do not use them: `createUrlObject.tsx` (`queryApply`),
 `useUrlGet.ts` (per-key hook with serializers), `namesSource.ts`.
@@ -118,12 +118,12 @@ A config describes every value kept in the URL:
 
 Flavours on top of the same core:
 
-| API                                         | Where is the state           | Who writes the URL                              |
-| ------------------------------------------- | ---------------------------- | ----------------------------------------------- |
-| `core`: `createQueryParams(config, keyFn?)` | nowhere, pure functions      | caller                                          |
-| `core`: `createLocationStore(qp, ctx?)`     | the URL                      | the store (`history.replaceState`)              |
-| `react`: `modURLSearchParams(config, keyFn?)` | the URL                    | the hook, through injected `navigate`           |
-| `react`: `createUseQueryParams(config)`     | local state synced from the URL input | caller (hook returns next `URLSearchParams`) |
+| API                                           | Where is the state                    | Who writes the URL                           |
+| --------------------------------------------- | ------------------------------------- | -------------------------------------------- |
+| `core`: `createQueryParams(config, keyFn?)`   | nowhere, pure functions               | caller                                       |
+| `core`: `createLocationStore(qp, ctx?)`       | the URL                               | the store (`history.replaceState`)           |
+| `react`: `modURLSearchParams(config, keyFn?)` | the URL                               | the hook, through injected `navigate`        |
+| `react`: `createUseQueryParams(config)`       | local state synced from the URL input | caller (hook returns next `URLSearchParams`) |
 
 Rule for both flavours: same config, same URL format, same behaviour. A URL produced by a React demo
 opens in the matching native JS demo with the same state and the other way round (covered by Playwright).
@@ -240,11 +240,11 @@ dist/
   links in the demos), `EXPOSE_EXTRA_ENV_VARIABLES` (mask of what the browser may see).
 - Three readers, one file, the same values:
 
-  | Reader                                   | How                                                                 |
-  | ---------------------------------------- | ------------------------------------------------------------------- |
-  | `xx.ts` commands (bash)                  | the `env` snippet at the top of `xx.ts`: checks the file, `set -a; source` - variables are exported to everything the command starts |
-  | node: `vite.config.ts`, `playwright.config.ts`, `scripts/*.ts` | `import "./scripts/env.ts"` (`process.loadEnvFile`, values already in the environment win), then getters from `envprocessor` (`getIntegerThrow("DEV_PORT")`), never raw `process.env.X` |
-  | browser (demos)                          | [envprocessor](https://github.com/stopsopa/envprocessor): `scripts/preprocess.ts` writes `public/preprocessed.js` (`window.process.env`) with only the variables matching `EXPOSE_EXTRA_ENV_VARIABLES` |
+  | Reader                                                         | How                                                                                                                                                                                                    |
+  | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+  | `xx.ts` commands (bash)                                        | the `env` snippet at the top of `xx.ts`: checks the file, `set -a; source` - variables are exported to everything the command starts                                                                   |
+  | node: `vite.config.ts`, `playwright.config.ts`, `scripts/*.ts` | `import "./scripts/env.ts"` (`process.loadEnvFile`, values already in the environment win), then getters from `envprocessor` (`getIntegerThrow("DEV_PORT")`), never raw `process.env.X`                |
+  | browser (demos)                                                | [envprocessor](https://github.com/stopsopa/envprocessor): `scripts/preprocess.ts` writes `public/preprocessed.js` (`window.process.env`) with only the variables matching `EXPOSE_EXTRA_ENV_VARIABLES` |
 
 - Browser side:
   - pages load `<script src="../../preprocessed.js">` before their code (Vite serves `public/` from the

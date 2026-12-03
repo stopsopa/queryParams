@@ -24,22 +24,22 @@ button all work.
 Everything in this directory is the library. Copy it into the project (copy, do not link to a remote
 url) and keep the `core/` + `react/` layout, the files import each other with relative paths.
 
-| File                           | What it is                                                             | Needs  |
-| ------------------------------ | ---------------------------------------------------------------------- | ------ |
-| `core/queryParams.ts`          | pure logic: config -> `decode`, `diff`, `apply`, `separate`            | -      |
-| `core/locationStore.ts`        | browser binding without a framework: read / write / subscribe          | -      |
-| `core/toolsURLSearchParams.ts` | helpers for `URLSearchParams` (merge, sync, compare, sort)             | -      |
-| `core/*.js`                    | the same three files transpiled, GENERATED - never edit them           | -      |
-| `react/modURLSearchParams.ts`  | React hook, the url is the state, writes through injected `navigate`   | react  |
-| `react/createUseQueryParams.ts`| React hook, returns next `URLSearchParams`, caller writes it           | react  |
+| File                            | What it is                                                           | Needs |
+| ------------------------------- | -------------------------------------------------------------------- | ----- |
+| `core/queryParams.ts`           | pure logic: config -> `decode`, `diff`, `apply`, `separate`          | -     |
+| `core/locationStore.ts`         | browser binding without a framework: read / write / subscribe        | -     |
+| `core/toolsURLSearchParams.ts`  | helpers for `URLSearchParams` (merge, sync, compare, sort)           | -     |
+| `core/*.js`                     | the same three files transpiled, GENERATED - never edit them         | -     |
+| `react/modURLSearchParams.ts`   | React hook, the url is the state, writes through injected `navigate` | react |
+| `react/createUseQueryParams.ts` | React hook, returns next `URLSearchParams`, caller writes it         | react |
 
 Which files for which project:
 
-| Project                                   | Copy                       | Import from                         |
-| ----------------------------------------- | -------------------------- | ----------------------------------- |
-| plain html page, no build step            | `core/*.js`                | `./queryparams/core/queryParams.js` |
-| TypeScript without React (any bundler)    | `core/*.ts`                | `./queryparams/core/queryParams.ts` |
-| React                                     | `core/*.ts` + `react/*.ts` | `./queryparams/react/...ts`         |
+| Project                                | Copy                       | Import from                         |
+| -------------------------------------- | -------------------------- | ----------------------------------- |
+| plain html page, no build step         | `core/*.js`                | `./queryparams/core/queryParams.js` |
+| TypeScript without React (any bundler) | `core/*.ts`                | `./queryparams/core/queryParams.ts` |
+| React                                  | `core/*.ts` + `react/*.ts` | `./queryparams/react/...ts`         |
 
 The `.ts` files import each other with the `.ts` extension. TypeScript needs
 `"allowImportingTsExtensions": true` (default in Vite templates).
@@ -218,7 +218,15 @@ function Parent() {
 }
 
 // React.memo + string prop = editing one child does not rerender the other children
-const Child = React.memo(function Child({ i, search, navigate }: { i: number; search: string; navigate: NavigateFunction }) {
+const Child = React.memo(function Child({
+  i,
+  search,
+  navigate,
+}: {
+  i: number;
+  search: string;
+  navigate: NavigateFunction;
+}) {
   const { params, setParam } = useQueryParams(search, navigate, i);
 
   return <input type="text" value={params.text} onChange={(e) => setParam("text", e.target.value)} />;

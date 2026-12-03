@@ -194,6 +194,33 @@ EEE
 `,
       description: `everything CI runs: transpile check, lint, unit tests, build, playwright  (extra arguments go to playwright)`,
     },
+    [`style:check`]: {
+      command: `
+set -e
+./node_modules/.bin/prettier --config prettier.config.ts --check .
+      `,
+      description: `prettier: fail if any file is not formatted`,
+    },
+    [`style:fix`]: {
+      command: `
+set -e
+
+cat <<EEE
+
+./node_modules/.bin/prettier --config prettier.config.ts --write .
+
+EEE
+./node_modules/.bin/prettier --config prettier.config.ts --write .
+`,
+      description: `prettier: format all files in place`,
+    },
+    [`style:list`]: {
+      command: `
+set -e
+./node_modules/.bin/prettier --config prettier.config.ts --list-different .
+`,
+      description: `prettier: list files which are not formatted`,
+    },
     ...setup,
   };
 };

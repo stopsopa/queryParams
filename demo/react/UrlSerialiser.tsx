@@ -76,7 +76,10 @@ export default function UrlSerialiser() {
         >
           the same in native JS
         </a>
-        <a href="?text=hello&radio=option2&multiSelect=%5B%22item1%22%2C%22item3%22%5D&checkboxA=true&foreign=stays" className="gcp-css secondary">
+        <a
+          href="?text=hello&radio=option2&multiSelect=%5B%22item1%22%2C%22item3%22%5D&checkboxA=true&foreign=stays"
+          className="gcp-css secondary"
+        >
           example
         </a>
         <a

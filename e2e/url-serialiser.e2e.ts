@@ -28,7 +28,13 @@ for (const flavour of flavours) {
       await expect(item.getByTestId("multi-item3")).toBeChecked();
       await expect(item.getByTestId("checkboxA")).toBeChecked();
       await expect(item.getByTestId("checkboxB")).not.toBeChecked();
-      const params = { text: "hello", radio: "option2", multiSelect: ["item1", "item3"], checkboxA: true, checkboxB: false };
+      const params = {
+        text: "hello",
+        radio: "option2",
+        multiSelect: ["item1", "item3"],
+        checkboxA: true,
+        checkboxB: false,
+      };
       await expectDump(item, { params, diff: params });
     });
 

@@ -71,7 +71,10 @@ describe("createQueryParams - without keyFn", () => {
   });
 
   it("apply removes key when value is default", () => {
-    assert.strictEqual(qp.apply("?x=1&t=abc&flag=0&m=%5B%22a%22%5D", { text: "", flag: true, list: [] }).toString(), "x=1");
+    assert.strictEqual(
+      qp.apply("?x=1&t=abc&flag=0&m=%5B%22a%22%5D", { text: "", flag: true, list: [] }).toString(),
+      "x=1",
+    );
   });
 
   it("apply: null resets, undefined is ignored", () => {
