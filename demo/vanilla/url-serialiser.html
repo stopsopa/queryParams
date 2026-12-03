@@ -13,17 +13,24 @@
       No bundler, no framework: url-serialiser.js is url-serialiser.ts transpiled by esbuild (pnpm transpile)
       and it imports the library from ../../queryparams/core/*.js as native ES modules.
     -->
+    <div class="qp-url gcp-css">
+      <pre data-testid="url"></pre>
+      <button type="button" class="secondary" data-testid="copy">copy</button>
+    </div>
     <nav class="qp-nav">
       <h1>UrlSerialiser Demo</h1>
       <span class="qp-flavour">native JS</span>
-      <a href="./url-serialiser.html" class="gcp-css secondary" data-testid="off">off</a>
+      <!-- three presets (primary buttons): no query at all (everything at default) and two opposite configurations of all fields -->
+      <a href="./url-serialiser.html" class="gcp-css" data-testid="off">reset</a>
+      <a
+        href="?t=https://github.com/a/b,c:d&r=option2&m=item1,item3&c1=true&c2=false&foreign=stays"
+        class="gcp-css"
+        data-testid="example-a"
+        >example A</a
+      >
+      <a href="?t=hello&r=option3&m=item2,item4&foreign=stays" class="gcp-css" data-testid="example-b">example B</a>
       <a href="../../" class="gcp-css secondary">up ..</a>
       <a href="../react/url-serialiser.html" class="gcp-css secondary" data-testid="other-flavour">the same in React</a>
-      <a
-        href="?text=hello&radio=option2&multiSelect=%5B%22item1%22%2C%22item3%22%5D&checkboxA=true&foreign=stays"
-        class="gcp-css secondary"
-        >example</a
-      >
       <a class="gcp-css secondary" target="_blank" data-testid="source">source</a>
     </nav>
 
@@ -75,6 +82,7 @@
 
     <!-- window.process.env generated from .env by scripts/preprocess.ts - has to be before the code of the page -->
     <script src="../../preprocessed.js"></script>
+    <script type="module" src="./urlBar.js"></script>
     <script type="module" src="./url-serialiser.js"></script>
   </body>
 </html>

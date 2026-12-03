@@ -5,30 +5,42 @@ import createQueryParams, { extractSearchParams } from "../core/queryParams.ts";
 import type { ParamConfig, ParamUpdates } from "../core/queryParams.ts";
 
 /**
- * React flavour where the hook DOES NOT WRITE TO THE URL: setParam()/setParams() return
- * new URLSearchParams and the caller decides what to do with it (usually pushes it to the router).
+ * React flavour with local copy of the state. Two ways of use:
+ *
+ *   useQueryParams(location.search, navigate)   setParam() / setParams() WRITE THE URL through navigate
+ *   useQueryParams(location.search)             the hook DOES NOT WRITE TO THE URL: setParam() / setParams()
+ *                                               only return new URLSearchParams and the caller decides
+ *                                               what to do with it (own router api, "Apply" button...)
  *
  * const useQueryParams = createUseQueryParams({
- *   text:     { default: "",    encode: (v: string) => v, decode: (v: string) => v },
- *   checkbox: { default: false, encode: (v: boolean) => (v ? "1" : "0"), decode: (v: string) => v === "1" },
+ *   text:     { default: "",    getParam: "t", encode: (v: string) => v, decode: (v: string) => v },
+ *   checkbox: { default: false, getParam: "c", encode: (v: boolean) => (v ? "1" : "0"), decode: (v: string) => v === "1" },
  * });
  *
- * // in component (react-router: const location = useLocation(); const [, setSearchParams] = useSearchParams();)
- * const { params, diff, setParam, setParams } = useQueryParams(location.search);
+ * // in component (react-router: const location = useLocation(); const navigate = useNavigate();)
+ * const { params, diff, setParam, setParams } = useQueryParams(location.search, navigate);
  * params.text;                                              // typed, default filled in
  * diff;                                                     // only values different than default
- * setSearchParams(setParam("text", "abc"), { replace: true });
- * setSearchParams(setParams({ text: "abc", checkbox: true }), { replace: true });
+ * setParam("text", "abc");                                  // ?t=abc
+ * setParams({ text: "abc", checkbox: true });               // many keys, one navigation
  * setParam("text", null);                                   // null / undefined -> back to default
+ *
+ * // without navigate - writing the url is up to you (returned URLSearchParams has readable toString()):
+ * const next = setParam("text", "abc");
+ * myRouter.replace(`?${next}`);
  */
 
 // ---- Type Utilities ----
+
+export type Navigate = (to: { search: string }, options?: { replace?: boolean }) => void;
 
 // decode returns `unknown` instead of `T` on purpose: when decode returns `any`
 // (e.g. JSON.parse) it would poison the inference of T. This way T is inferred
 // from `default` (and encode) only.
 type ParamValueInput<T> = {
   default: T;
+  /** key used in the url; when omitted the name of the param in the config is used. Keep it short. */
+  getParam?: string;
   encode: (value: T) => string;
   decode: (value: string) => unknown;
 };
@@ -73,9 +85,10 @@ export function createUseQueryParams<C extends ParamConfigInput>(config: C) {
 
   /**
    * urlInput: full url, path, "?a=b", "a=b" or URLSearchParams.
+   * navigate: optional. When given, setParam() / setParams() also write the url through it.
    * The hook is decoupled from any router - the caller decides what to pass.
    */
-  return function useQueryParams(urlInput: string | URLSearchParams): UseQueryParamsReturn<C> {
+  return function useQueryParams(urlInput: string | URLSearchParams, navigate?: Navigate): UseQueryParamsReturn<C> {
     const inputKey = urlInput.toString();
 
     const [state, setState] = useState(() => ({ inputKey, searchParams: extractSearchParams(urlInput) }));
@@ -95,6 +108,9 @@ export function createUseQueryParams<C extends ParamConfigInput>(config: C) {
       }
       const next = qp.apply(updatedURLSearchParams, normalized as ParamUpdates<Values>);
       setState({ inputKey, searchParams: next });
+      if (navigate && next.toString() !== updatedURLSearchParams.toString()) {
+        navigate({ search: next.toString() }, { replace: true });
+      }
       return next;
     };
 

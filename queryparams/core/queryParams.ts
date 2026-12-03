@@ -15,6 +15,10 @@ import { mergeURLSearchParams } from "./toolsURLSearchParams.ts";
  * qp.decode("?t-1=abc&x=1", 1);                    // { text: "abc", open: false }
  * qp.apply("?t-1=abc&x=1", { open: true }, 1);     // URLSearchParams "t-1=abc&x=1&o-1=1"
  * qp.apply("?t-1=abc&x=1", { text: "" }, 1);       // URLSearchParams "x=1"  (default -> key removed)
+ *
+ * // returned URLSearchParams have readable toString() - : , / are not percent encoded
+ * qp.apply("", { text: "a:b,c/d" }, 1).toString();   // "t-1=a:b,c/d"   (plain URLSearchParams: "t-1=a%3Ab%2Cc%2Fd")
+ * qp.remove("?t-1=abc&x=1", 1);                      // URLSearchParams "x=1"  (governed keys removed)
  */
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -50,7 +54,7 @@ export type SearchInput = string | URLSearchParams;
  */
 export function extractSearchParams(input: SearchInput): URLSearchParams {
   if (typeof input !== "string") {
-    return new URLSearchParams(input);
+    return new ReadableURLSearchParams(input);
   }
 
   const withoutHash = input.split("#")[0];
@@ -58,15 +62,108 @@ export function extractSearchParams(input: SearchInput): URLSearchParams {
   const questionMark = withoutHash.indexOf("?");
 
   if (questionMark !== -1) {
-    return new URLSearchParams(withoutHash.slice(questionMark + 1));
+    return new ReadableURLSearchParams(withoutHash.slice(questionMark + 1));
   }
 
   // no "?" at all: it is either url/path without query or bare "a=b&c=d" pairs
   if (withoutHash.startsWith("/") || /^[a-z][a-z0-9+.-]*:\/\//i.test(withoutHash)) {
-    return new URLSearchParams();
+    return new ReadableURLSearchParams();
   }
 
-  return new URLSearchParams(withoutHash);
+  return new ReadableURLSearchParams(withoutHash);
+}
+
+// ─── stringifySearchParams ───────────────────────────────────────────────────
+
+/**
+ * URLSearchParams -> query string (without "?") for the url. Use it instead of .toString()
+ * every time the result goes to the address bar / router / link.
+ *
+ * It fixes how the url LOOKS, not what it contains: URLSearchParams.toString() percent encodes
+ * everything except a-z A-Z 0-9 * - . _  - also characters which are perfectly legal in a query
+ * string. This function puts three of them back:
+ *
+ *        %3A -> :      %2C -> ,      %2F -> /
+ *
+ * WHEN YOU NEED TO CALL IT:
+ *   Never for anything the library gave you. Every URLSearchParams returned by the library
+ *   (qp.apply(), qp.separate(), qp.remove(), extractSearchParams(), setParam() / setParams() of
+ *   createUseQueryParams, updatedURLSearchParams, store.getSearchParams()...) is an instance of
+ *   ReadableURLSearchParams (below), whose toString() already does this. So all of these are
+ *   readable on their own:   next.toString()    `/list?${next}`    url.search = next
+ *   And the library uses it everywhere it writes the url itself (navigate(), stores, hooks).
+ *
+ *   It is needed only for URLSearchParams YOU created with "new URLSearchParams(...)" - and
+ *   even then it is easier to not create one: extractSearchParams(window.location.search)
+ *   gives the same thing with readable toString().
+ *
+ * THE PROBLEM - replicate it in the console of the browser (DevTools):
+ *
+ *   const params = new URLSearchParams();
+ *   params.set("m", "item2,item3");
+ *   params.set("p", "https://github.com/a/b");
+ *   params.set("f", "abc:ABC");
+ *
+ *   params.toString();
+ *   // "m=item2%2Citem3&p=https%3A%2F%2Fgithub.com%2Fa%2Fb&f=abc%3AABC"
+ *
+ *   The values are intact, but nobody can read that url. "encode" of a param can't prevent it:
+ *   it returned "item2,item3" and the percent encoding happened afterwards, inside toString().
+ *
+ * THE FIX - the whole body of this function:
+ *
+ *   params.toString().replace(/%3A/g, ":").replace(/%2C/g, ",").replace(/%2F/g, "/");
+ *   // "m=item2,item3&p=https://github.com/a/b&f=abc:ABC"
+ *
+ * NOTHING IS LOST - read the nice string back:
+ *
+ *   const back = new URLSearchParams("m=item2,item3&p=https://github.com/a/b&f=abc:ABC");
+ *   back.get("m"); // "item2,item3"
+ *   back.get("p"); // "https://github.com/a/b"
+ *   back.get("f"); // "abc:ABC"
+ *
+ *   The same values: these three characters are allowed in a query string as they are (RFC 3986),
+ *   both spellings mean the same.
+ *
+ * WHY ONLY THESE THREE, AND WHY IT IS SAFE:
+ *
+ *   Characters which have a job in a query string stay encoded, restoring them would change the meaning:
+ *
+ *     const p = new URLSearchParams();
+ *     p.set("a", "x&y=z");
+ *     p.toString(); // "a=x%26y%3Dz"   <- & and = have to stay encoded
+ *
+ *   A literal "%3A" typed by the user is not corrupted, because toString() encodes the "%" itself first:
+ *
+ *     const p = new URLSearchParams();
+ *     p.set("a", "%3A");
+ *     p.toString(); // "a=%253A"       <- there is no "%3A" in it for the replace to find
+ *
+ * SEE IT IN THE DEMOS: type https://github.com/a/b,c:d to the text input
+ *   with the fix:     ?t=https://github.com/a/b,c:d
+ *   without the fix:  ?t=https%3A%2F%2Fgithub.com%2Fa%2Fb%2Cc%3Ad
+ */
+export function stringifySearchParams(params: URLSearchParams): string {
+  return URLSearchParams.prototype.toString.call(params).replace(/%3A/g, ":").replace(/%2C/g, ",").replace(/%2F/g, "/");
+}
+
+/**
+ * URLSearchParams whose toString() gives the readable query string (see stringifySearchParams() above).
+ * Everything else works exactly like in URLSearchParams (it is "instanceof URLSearchParams").
+ *
+ * This is how the fix is automatic: the library never returns plain URLSearchParams, always this
+ * class, so the user of the library doesn't have to know or remember about stringifySearchParams():
+ *
+ *   const next = qp.apply("", { text: "a:b,c/d" });
+ *   next.toString();        // "t=a:b,c/d"          (plain URLSearchParams: "t=a%3Ab%2Cc%2Fd")
+ *   `/list?${next}`;        // "/list?t=a:b,c/d"
+ *
+ * NOTE: a copy made with "new URLSearchParams(readable)" is a plain one again.
+ */
+export class ReadableURLSearchParams extends URLSearchParams {
+  toString(): string {
+    return stringifySearchParams(this);
+  }
 }
 
 // ─── Factory ─────────────────────────────────────────────────────────────────
@@ -78,6 +175,8 @@ export type QueryParams<C, Ctx = unknown> = {
   urlKeys: (ctx?: Ctx) => string[];
   /** only governed keys, sorted. Foreign keys are dropped from the result. */
   separate: (search: SearchInput, ctx?: Ctx) => URLSearchParams;
+  /** opposite of separate: everything EXCEPT the governed keys (e.g. to remove one instance of a component) */
+  remove: (search: SearchInput, ctx?: Ctx) => URLSearchParams;
   /** decoded and typed values, defaults filled in */
   decode: (search: SearchInput, ctx?: Ctx) => C;
   /** only the params whose value differs from its default */
@@ -109,7 +208,15 @@ export default function createQueryParams<C extends Record<string, unknown>, Ctx
   }
 
   function separate(search: SearchInput, ctx?: Ctx): URLSearchParams {
-    return mergeURLSearchParams(new URLSearchParams(), urlKeys(ctx), extractSearchParams(search));
+    return new ReadableURLSearchParams(
+      mergeURLSearchParams(new URLSearchParams(), urlKeys(ctx), extractSearchParams(search)),
+    );
+  }
+
+  function remove(search: SearchInput, ctx?: Ctx): URLSearchParams {
+    const next = extractSearchParams(search);
+    urlKeys(ctx).forEach((key) => next.delete(key));
+    return next;
   }
 
   function decode(search: SearchInput, ctx?: Ctx): C {
@@ -150,5 +257,5 @@ export default function createQueryParams<C extends Record<string, unknown>, Ctx
     return next;
   }
 
-  return { urlKey, urlKeys, separate, decode, diff, apply };
+  return { urlKey, urlKeys, separate, remove, decode, diff, apply };
 }

@@ -1,7 +1,7 @@
 import createQueryParams from "../../queryparams/core/queryParams.ts";
 import createLocationStore, { navigate, onLocationChange } from "../../queryparams/core/locationStore.ts";
 
-import sourceUrl from "./sourceUrl.ts";
+import gitHubSourceUrl from "./gitHubSourceUrl.ts";
 
 const radioOptions = ["radio1", "radio2", "radio3"] as const;
 type RadioOptionType = (typeof radioOptions)[number];
@@ -11,6 +11,8 @@ type SingleOptionType = (typeof selectOptions)[number];
 
 /**
  * Let's define parameters names and their keys to represent them in URL
+ * (getParam - keep it as short as possible, urls have limited length and
+ * shorter url is easier to read and share)
  * And also default values, encoding and decoding functions
  */
 const qp = createQueryParams(
@@ -30,14 +32,22 @@ const qp = createQueryParams(
     multiSelect: {
       default: [] as SingleOptionType[],
       getParam: "m",
-      encode: (value: SingleOptionType[]) => JSON.stringify(value),
-      decode: (value: string): SingleOptionType[] => {
-        try {
-          return JSON.parse(value);
-        } catch {
-          return [];
-        }
-      },
+      // list is serialised as comma separated values:  ?m-1=item2,item3
+      // (good when a value can't contain a comma, like here - only known options are accepted back)
+      //
+      // JSON.stringify() would work as well, for any content, but the url gets ugly:
+      //   ?m-1=%5B%22item2%22,%22item3%22%5D
+      //
+      // encode: (value) => JSON.stringify(value),
+      // decode: (value) => {
+      //   try {
+      //     return JSON.parse(value);
+      //   } catch {
+      //     return [];
+      //   }
+      // },
+      encode: (value: SingleOptionType[]) => value.join(","),
+      decode: (value: string) => selectOptions.filter((option) => value.split(",").includes(option)),
     },
     checkboxA: {
       default: false,
@@ -61,7 +71,7 @@ const items = document.querySelector<HTMLElement>("#items")!;
 const listElement = document.querySelector<HTMLElement>('[data-testid="list"]')!;
 const otherFlavour = document.querySelector<HTMLAnchorElement>('[data-testid="other-flavour"]')!;
 
-document.querySelector<HTMLAnchorElement>('[data-testid="source"]')!.href = sourceUrl(
+document.querySelector<HTMLAnchorElement>('[data-testid="source"]')!.href = gitHubSourceUrl(
   "demo/vanilla/url-serialiser-mod.ts",
 );
 
@@ -144,10 +154,8 @@ function createItem(i: number) {
   });
 
   element.querySelector<HTMLElement>('[data-testid="delete"]')!.addEventListener("click", () => {
-    const next = new URLSearchParams(window.location.search);
-    // remove only the keys belonging to index i
-    qp.urlKeys(i).forEach((key) => next.delete(key));
-    navigate(next);
+    // everything except the keys belonging to index i
+    navigate(qp.remove(window.location.search, i));
   });
 
   return {

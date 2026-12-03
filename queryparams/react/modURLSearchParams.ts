@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from "react";
 
-import createQueryParams from "../core/queryParams.ts";
+import createQueryParams, { extractSearchParams } from "../core/queryParams.ts";
 
 import type { KeyFn, ParamUpdates } from "../core/queryParams.ts";
 
@@ -51,6 +51,15 @@ export default function modURLSearchParams<C extends Record<string, unknown>, Ct
     return qp.separate(search, ctx);
   }
 
+  /**
+   * Opposite of separateIndexedSearchParams: everything EXCEPT the keys governed by this config
+   * (for given ctx). To remove one instance of a component from the url:
+   *   navigate({ search: removeIndexedSearchParams(window.location.search, i).toString() }, { replace: true });
+   */
+  function removeIndexedSearchParams(search: string | URLSearchParams, ctx?: Ctx): URLSearchParams {
+    return qp.remove(search, ctx);
+  }
+
   function useQueryParams(search: string | URLSearchParams, navigate?: Navigate, ctx?: Ctx) {
     // Derive the current URLSearchParams from the search prop, filtered by allowed keys
     const currentParams = useMemo(() => qp.separate(search, ctx), [search, ctx]);
@@ -68,7 +77,7 @@ export default function modURLSearchParams<C extends Record<string, unknown>, Ct
     const setParams = useCallback(
       (updates: ParamUpdates<C>) => {
         if (!navigate) return;
-        const currentSearchParams = new URLSearchParams(window.location.search);
+        const currentSearchParams = extractSearchParams(window.location.search);
         const next = qp.apply(currentSearchParams, updates, ctx);
 
         if (next.toString() !== currentSearchParams.toString()) {
@@ -95,5 +104,6 @@ export default function modURLSearchParams<C extends Record<string, unknown>, Ct
   return {
     useQueryParams,
     separateIndexedSearchParams,
+    removeIndexedSearchParams,
   };
 }

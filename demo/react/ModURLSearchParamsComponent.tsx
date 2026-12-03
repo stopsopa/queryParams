@@ -1,11 +1,13 @@
 import React, { useCallback, useMemo } from "react";
 
-import sourceUrl from "./sourceUrl.ts";
+import gitHubSourceUrl from "./gitHubSourceUrl.ts";
+import UrlBar from "./UrlBar.tsx";
 
 import { useLocation, useNavigate } from "react-router-dom";
 
 import type { NavigateFunction } from "react-router-dom";
 
+import { extractSearchParams } from "../../queryparams/core/queryParams.ts";
 import modURLSearchParams from "../../queryparams/react/modURLSearchParams.ts";
 
 const radioOptions = ["radio1", "radio2", "radio3"] as const;
@@ -19,9 +21,11 @@ type MultiSelectOptionsArray = SingleOptionType[];
 
 /**
  * Let's define parameters names and their keys to represent them in URL
+ * (getParam - keep it as short as possible, urls have limited length and
+ * shorter url is easier to read and share)
  * And also default values, encoding and decoding functions
  */
-const { useQueryParams, separateIndexedSearchParams } = modURLSearchParams(
+const { useQueryParams, separateIndexedSearchParams, removeIndexedSearchParams } = modURLSearchParams(
   {
     text: {
       default: "",
@@ -38,14 +42,22 @@ const { useQueryParams, separateIndexedSearchParams } = modURLSearchParams(
     multiSelect: {
       default: [] as MultiSelectOptionsArray,
       getParam: "m",
-      encode: (value) => JSON.stringify(value),
-      decode: (value) => {
-        try {
-          return JSON.parse(value);
-        } catch {
-          return [];
-        }
-      },
+      // list is serialised as comma separated values:  ?m-1=item2,item3
+      // (good when a value can't contain a comma, like here - only known options are accepted back)
+      //
+      // JSON.stringify() would work as well, for any content, but the url gets ugly:
+      //   ?m-1=%5B%22item2%22,%22item3%22%5D
+      //
+      // encode: (value) => JSON.stringify(value),
+      // decode: (value) => {
+      //   try {
+      //     return JSON.parse(value);
+      //   } catch {
+      //     return [];
+      //   }
+      // },
+      encode: (value) => value.join(","),
+      decode: (value) => selectOptions.filter((option) => value.split(",").includes(option)),
     },
     checkboxA: {
       default: false,
@@ -91,7 +103,8 @@ export default function ParentComponent() {
     // We read from window.location.search directly instead of location.search to avoid
     // having location.search in the dependency array, which would recreate this callback
     // on every keystroke.
-    const currentParams = new URLSearchParams(window.location.search);
+    // current url as URLSearchParams (the one from the library, to keep : , / readable in the url)
+    const currentParams = extractSearchParams(window.location.search);
     currentParams.set(`t-${nextIndex}`, "");
     navigate({ search: currentParams.toString() }, { replace: true });
   }, [list, navigate]);
@@ -108,32 +121,39 @@ export default function ParentComponent() {
       // This would recreate deleteItem on every keystroke, which would break
       // React.memo(ChildComponent) and trigger expensive re-renders for all sibling components.
       // Conversely, omitting it from the dependency array would cause stale closures.
-      const nextSearchParams = new URLSearchParams(window.location.search);
+      //
+      // 2. removeIndexedSearchParams() gives everything except the keys belonging to index i
+      const nextSearchParams = removeIndexedSearchParams(window.location.search, i);
 
-      // 2. Find only keys belonging to index i
-      const childParams = separateIndexedSearchParams(nextSearchParams, i);
-
-      let changed = false;
-      childParams.forEach((_, key) => {
-        nextSearchParams.delete(key);
-        changed = true;
-      });
-
-      // 3. Update URL if changed
-      if (changed) {
-        navigate({ search: nextSearchParams.toString() }, { replace: true });
-      }
+      // 3. Update URL
+      navigate({ search: nextSearchParams.toString() }, { replace: true });
     },
     [navigate],
   );
 
   return (
     <div>
+      <UrlBar />
       <nav className="qp-nav">
         <h1>UrlSerialiser Mod Demo</h1>
         <span className="qp-flavour">React</span>
-        <a href={window.location.pathname} className="gcp-css secondary" data-testid="off">
-          off
+        {/* three presets (primary buttons): no query at all (everything at default) and two opposite configurations of all fields */}
+        <a href={window.location.pathname} className="gcp-css" data-testid="off">
+          reset
+        </a>
+        <a
+          href="?t-1=https://github.com/a/b,c:d&r-1=radio2&m-1=item1,item3&c1-1=1&c2-1=0&t-3=cccc"
+          className="gcp-css"
+          data-testid="example-a"
+        >
+          example A
+        </a>
+        <a
+          href="?t-1=hello&r-1=radio3&m-1=item2,item4&t-3=dddd&r-3=radio2&m-3=item1,item3&c1-3=1&c2-3=0"
+          className="gcp-css"
+          data-testid="example-b"
+        >
+          example B
         </a>
         <a href="../../" className="gcp-css secondary">
           up ..
@@ -145,11 +165,8 @@ export default function ParentComponent() {
         >
           the same in native JS
         </a>
-        <a href="?t-1=aaa&t-3=cccc" className="gcp-css secondary">
-          1, 3 example
-        </a>
         <a
-          href={sourceUrl("demo/react/ModURLSearchParamsComponent.tsx")}
+          href={gitHubSourceUrl("demo/react/ModURLSearchParamsComponent.tsx")}
           className="gcp-css secondary"
           target="_blank"
           data-testid="source"

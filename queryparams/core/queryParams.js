@@ -2,17 +2,25 @@
 import { mergeURLSearchParams } from "./toolsURLSearchParams.js";
 function extractSearchParams(input) {
   if (typeof input !== "string") {
-    return new URLSearchParams(input);
+    return new ReadableURLSearchParams(input);
   }
   const withoutHash = input.split("#")[0];
   const questionMark = withoutHash.indexOf("?");
   if (questionMark !== -1) {
-    return new URLSearchParams(withoutHash.slice(questionMark + 1));
+    return new ReadableURLSearchParams(withoutHash.slice(questionMark + 1));
   }
   if (withoutHash.startsWith("/") || /^[a-z][a-z0-9+.-]*:\/\//i.test(withoutHash)) {
-    return new URLSearchParams();
+    return new ReadableURLSearchParams();
   }
-  return new URLSearchParams(withoutHash);
+  return new ReadableURLSearchParams(withoutHash);
+}
+function stringifySearchParams(params) {
+  return URLSearchParams.prototype.toString.call(params).replace(/%3A/g, ":").replace(/%2C/g, ",").replace(/%2F/g, "/");
+}
+class ReadableURLSearchParams extends URLSearchParams {
+  toString() {
+    return stringifySearchParams(this);
+  }
 }
 function createQueryParams(config, keyFn) {
   const names = Object.keys(config);
@@ -27,7 +35,14 @@ function createQueryParams(config, keyFn) {
     return names.map((name) => urlKey(name, ctx));
   }
   function separate(search, ctx) {
-    return mergeURLSearchParams(new URLSearchParams(), urlKeys(ctx), extractSearchParams(search));
+    return new ReadableURLSearchParams(
+      mergeURLSearchParams(new URLSearchParams(), urlKeys(ctx), extractSearchParams(search))
+    );
+  }
+  function remove(search, ctx) {
+    const next = extractSearchParams(search);
+    urlKeys(ctx).forEach((key) => next.delete(key));
+    return next;
   }
   function decode(search, ctx) {
     const params = extractSearchParams(search);
@@ -64,9 +79,11 @@ function createQueryParams(config, keyFn) {
     }
     return next;
   }
-  return { urlKey, urlKeys, separate, decode, diff, apply };
+  return { urlKey, urlKeys, separate, remove, decode, diff, apply };
 }
 export {
+  ReadableURLSearchParams,
   createQueryParams as default,
-  extractSearchParams
+  extractSearchParams,
+  stringifySearchParams
 };

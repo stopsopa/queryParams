@@ -1,7 +1,7 @@
 import assert from "node:assert";
 import { describe, it } from "node:test";
 
-import createQueryParams, { extractSearchParams } from "../queryparams/core/queryParams.ts";
+import createQueryParams, { extractSearchParams, stringifySearchParams } from "../queryparams/core/queryParams.ts";
 
 /**
  * pnpm test
@@ -40,6 +40,65 @@ describe("extractSearchParams", () => {
     const output = extractSearchParams(input);
     output.set("a", "2");
     assert.strictEqual(input.toString(), "a=1");
+  });
+});
+
+describe("stringifySearchParams", () => {
+  it("keeps : , / readable", () => {
+    const params = new URLSearchParams();
+    params.set("fields", "abc:ABC,def:DEF");
+    params.set("project", "https://github.com/a/b");
+    assert.strictEqual(params.toString(), "fields=abc%3AABC%2Cdef%3ADEF&project=https%3A%2F%2Fgithub.com%2Fa%2Fb");
+    assert.strictEqual(stringifySearchParams(params), "fields=abc:ABC,def:DEF&project=https://github.com/a/b");
+  });
+
+  it("everything else stays encoded", () => {
+    const params = new URLSearchParams();
+    params.set("a", "x&y=z #?+ %");
+    assert.strictEqual(stringifySearchParams(params), params.toString());
+  });
+
+  it("round trip gives exactly the same values, also for literal %3A %2C %2F and in keys", () => {
+    const params = new URLSearchParams();
+    params.set("a", "%3A %2C %2F : , / %253A");
+    params.set("k:e,y/", '["a","b"]');
+    params.append("k:e,y/", "second");
+    const string = stringifySearchParams(params);
+    assert.strictEqual(string.includes("%253A"), true);
+    assert.deepStrictEqual([...new URLSearchParams(string)], [...params]);
+  });
+});
+
+describe("readable toString() of everything the library returns", () => {
+  const qp = createQueryParams({
+    text: { default: "", getParam: "t", encode: (v: string) => v, decode: (v: string) => v },
+  });
+
+  it("apply, separate, remove, extractSearchParams", () => {
+    assert.strictEqual(qp.apply("x=1", { text: "a:b,c/d" }).toString(), "x=1&t=a:b,c/d");
+    assert.strictEqual(`${qp.apply("", { text: "a:b,c/d" })}`, "t=a:b,c/d");
+    assert.strictEqual(qp.separate("x=1&t=a%3Ab%2Cc%2Fd").toString(), "t=a:b,c/d");
+    assert.strictEqual(qp.remove("x=a%3Ab&t=1").toString(), "x=a:b");
+    assert.strictEqual(extractSearchParams("?x=a%3Ab%2Cc%2Fd").toString(), "x=a:b,c/d");
+    assert.strictEqual(extractSearchParams(new URLSearchParams("x=a%3Ab")).toString(), "x=a:b");
+  });
+
+  it("is still URLSearchParams", () => {
+    const next = qp.apply("", { text: "a:b" });
+    assert.strictEqual(next instanceof URLSearchParams, true);
+    assert.strictEqual(next.get("t"), "a:b");
+    next.set("y", "1/2");
+    assert.strictEqual(next.toString(), "t=a:b&y=1/2");
+    // copy made by hand is a plain one again
+    assert.strictEqual(new URLSearchParams(next).toString(), "t=a%3Ab&y=1%2F2");
+  });
+});
+
+describe("remove", () => {
+  const qp = createQueryParams(config, (key, i?: number) => `${key}-${i}`);
+
+  it("removes only governed keys of given ctx", () => {
+    assert.strictEqual(qp.remove("?t-1=one&t-2=two&flag-2=0&x=1", 2).toString(), "t-1=one&x=1");
   });
 });
 

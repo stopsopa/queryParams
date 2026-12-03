@@ -1,7 +1,8 @@
 // GENERATED from locationStore.ts by scripts/transpile.ts - do not edit, edit the .ts file
+import { extractSearchParams, stringifySearchParams } from "./queryParams.js";
 const EVENT = "queryparams:change";
 function navigate(search) {
-  const query = search.toString().replace(/^\?/, "");
+  const query = (typeof search === "string" ? search : stringifySearchParams(search)).replace(/^\?/, "");
   const url = window.location.pathname + (query ? `?${query}` : "") + window.location.hash;
   window.history.replaceState(window.history.state, "", url);
   window.dispatchEvent(new Event(EVENT));
@@ -29,7 +30,7 @@ function createLocationStore(qp, ctx) {
     listeners.forEach((listener) => listener(params));
   });
   function setParams(updates) {
-    const current = new URLSearchParams(window.location.search);
+    const current = extractSearchParams(window.location.search);
     const next = qp.apply(current, updates, ctx);
     if (next.toString() !== current.toString()) {
       navigate(next);

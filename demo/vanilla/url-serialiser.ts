@@ -1,43 +1,57 @@
 import createQueryParams from "../../queryparams/core/queryParams.ts";
 import createLocationStore from "../../queryparams/core/locationStore.ts";
 
-import sourceUrl from "./sourceUrl.ts";
+import gitHubSourceUrl from "./gitHubSourceUrl.ts";
 
 const selectOptions = ["item1", "item2", "item3", "item4"];
 
 /**
- * Parameters stored in the url: name in the url = name of the key here.
- * Each one has: default value (it also defines the type), encoder to url and decoder from url.
+ * Parameters stored in the url. Each one has: default value (it also defines the type),
+ * key in the url (getParam - keep it as short as possible, urls have limited length and
+ * shorter url is easier to read and share), encoder to url and decoder from url.
  */
 const qp = createQueryParams({
   text: {
     default: "",
+    getParam: "t",
     encode: (value: string) => value,
     decode: (value: string) => value,
   },
   radio: {
     default: "option1",
+    getParam: "r",
     encode: (value: string) => value,
     decode: (value: string) => value,
   },
   multiSelect: {
     default: [] as string[],
-    encode: (value: string[]) => JSON.stringify(value),
-    decode: (value: string): string[] => {
-      try {
-        return JSON.parse(value);
-      } catch {
-        return [];
-      }
-    },
+    getParam: "m",
+    // list is serialised as comma separated values:  ?m=item2,item3
+    // (good when a value can't contain a comma, like here - only known options are accepted back)
+    //
+    // JSON.stringify() would work as well, for any content, but the url gets ugly:
+    //   ?m=%5B%22item2%22,%22item3%22%5D
+    //
+    // encode: (value) => JSON.stringify(value),
+    // decode: (value) => {
+    //   try {
+    //     return JSON.parse(value);
+    //   } catch {
+    //     return [];
+    //   }
+    // },
+    encode: (value: string[]) => value.join(","),
+    decode: (value: string) => selectOptions.filter((option) => value.split(",").includes(option)),
   },
   checkboxA: {
     default: false,
+    getParam: "c1",
     encode: (value: boolean) => (value ? "true" : "false"),
     decode: (value: string) => value === "true",
   },
   checkboxB: {
     default: true,
+    getParam: "c2",
     encode: (value: boolean) => (value ? "true" : "false"),
     decode: (value: string) => value === "true",
   },
@@ -54,7 +68,9 @@ const checkboxB = document.querySelector<HTMLInputElement>('[data-testid="checkb
 const dump = document.querySelector<HTMLElement>('[data-testid="dump"]')!;
 const otherFlavour = document.querySelector<HTMLAnchorElement>('[data-testid="other-flavour"]')!;
 
-document.querySelector<HTMLAnchorElement>('[data-testid="source"]')!.href = sourceUrl("demo/vanilla/url-serialiser.ts");
+document.querySelector<HTMLAnchorElement>('[data-testid="source"]')!.href = gitHubSourceUrl(
+  "demo/vanilla/url-serialiser.ts",
+);
 
 // url -> controls
 function render() {

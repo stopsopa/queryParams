@@ -19,7 +19,7 @@ for (const flavour of flavours) {
     });
 
     test("state is restored from the url", async ({ page }) => {
-      await page.goto(`${url}?text=hello&radio=option2&multiSelect=["item1","item3"]&checkboxA=true&checkboxB=false`);
+      await page.goto(`${url}?t=hello&r=option2&m=item1,item3&c1=true&c2=false`);
       const item = page.getByTestId("item");
       await expect(item.getByTestId("text")).toHaveValue("hello");
       await expect(item.getByTestId("radio-option2")).toBeChecked();
@@ -43,23 +43,23 @@ for (const flavour of flavours) {
       const item = page.getByTestId("item");
 
       await item.getByTestId("text").fill("abc");
-      await expectQuery(page, { text: "abc" });
+      await expectQuery(page, { t: "abc" });
 
       await item.getByTestId("radio-option3").check();
-      await expectQuery(page, { text: "abc", radio: "option3" });
+      await expectQuery(page, { t: "abc", r: "option3" });
 
       await item.getByTestId("multi-item4").check();
       await item.getByTestId("multi-item2").check();
-      await expectQuery(page, { text: "abc", radio: "option3", multiSelect: '["item2","item4"]' });
+      await expectQuery(page, { t: "abc", r: "option3", m: "item2,item4" });
 
       await item.getByTestId("checkboxA").check();
       await item.getByTestId("checkboxB").uncheck();
       await expectQuery(page, {
-        text: "abc",
-        radio: "option3",
-        multiSelect: '["item2","item4"]',
-        checkboxA: "true",
-        checkboxB: "false",
+        t: "abc",
+        r: "option3",
+        m: "item2,item4",
+        c1: "true",
+        c2: "false",
       });
 
       await expectDump(item, {
@@ -69,14 +69,14 @@ for (const flavour of flavours) {
     });
 
     test("default value removes the key, foreign key stays", async ({ page }) => {
-      await page.goto(`${url}?foreign=stays&text=abc&radio=option2&checkboxB=false`);
+      await page.goto(`${url}?foreign=stays&t=abc&r=option2&c2=false`);
       const item = page.getByTestId("item");
 
       await item.getByTestId("text").fill("");
-      await expectQuery(page, { foreign: "stays", radio: "option2", checkboxB: "false" });
+      await expectQuery(page, { foreign: "stays", r: "option2", c2: "false" });
 
       await item.getByTestId("radio-option1").check();
-      await expectQuery(page, { foreign: "stays", checkboxB: "false" });
+      await expectQuery(page, { foreign: "stays", c2: "false" });
 
       await item.getByTestId("checkboxB").check();
       await expectQuery(page, { foreign: "stays" });
@@ -91,11 +91,11 @@ for (const flavour of flavours) {
       await item.getByTestId("reconfigure").click();
       await expectQuery(page, {
         foreign: "stays",
-        text: "reconfigured",
-        radio: "option3",
-        multiSelect: '["item2","item4"]',
-        checkboxA: "true",
-        checkboxB: "false",
+        t: "reconfigured",
+        r: "option3",
+        m: "item2,item4",
+        c1: "true",
+        c2: "false",
       });
       await expect(item.getByTestId("text")).toHaveValue("reconfigured");
       await expect(item.getByTestId("multi-item2")).toBeChecked();
@@ -106,12 +106,58 @@ for (const flavour of flavours) {
       await expectDump(item, { params: defaults, diff: {} });
     });
 
+    test("url stays readable: : , / are not percent encoded", async ({ page }) => {
+      await page.goto(url);
+      const text = page.getByTestId("item").getByTestId("text");
+      await text.fill("https://github.com/a/b,c:d e");
+      await expect.poll(() => new URL(page.url()).search).toBe("?t=https://github.com/a/b,c:d+e");
+      await page.reload();
+      await expect(text).toHaveValue("https://github.com/a/b,c:d e");
+    });
+
+    test("url bar at the top shows the current url and copies it", async ({ page, context }) => {
+      await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+      await page.goto(url);
+      await expect(page.getByTestId("url")).toHaveText(page.url());
+
+      await page.getByTestId("item").getByTestId("text").fill("a:b,c/d");
+      await expect(page.getByTestId("url")).toHaveText(/=a:b,c\/d$/);
+      await expect.poll(() => page.url()).toBe(await page.getByTestId("url").textContent());
+
+      await page.getByTestId("copy").click();
+      await expect(page.getByTestId("copy")).toHaveText("copied");
+      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(page.url());
+    });
+
+    test("presets in the navigation: reset, example A, example B", async ({ page }) => {
+      await page.goto(url);
+      const item = page.getByTestId("item");
+
+      await page.getByTestId("example-a").click();
+      const a = { text: "https://github.com/a/b,c:d", radio: "option2", multiSelect: ["item1", "item3"] };
+      await expectDump(item, {
+        params: { ...a, checkboxA: true, checkboxB: false },
+        diff: { ...a, checkboxA: true, checkboxB: false },
+      });
+      // readable in the url
+      await expect(page.getByTestId("url")).toHaveText(/\?t=https:\/\/github\.com\/a\/b,c:d&r=option2&m=item1,item3&/);
+
+      await page.getByTestId("example-b").click();
+      const b = { text: "hello", radio: "option3", multiSelect: ["item2", "item4"] };
+      await expectDump(item, { params: { ...b, checkboxA: false, checkboxB: true }, diff: b });
+      await expectQuery(page, { t: "hello", r: "option3", m: "item2,item4", foreign: "stays" });
+
+      await page.getByTestId("off").click();
+      await expectDump(item, { params: defaults, diff: {} });
+      expect(new URL(page.url()).search).toBe("");
+    });
+
     test("state survives reload", async ({ page }) => {
       await page.goto(url);
       const item = page.getByTestId("item");
       await item.getByTestId("text").fill("reload me");
       await item.getByTestId("checkboxA").check();
-      await expectQuery(page, { text: "reload me", checkboxA: "true" });
+      await expectQuery(page, { t: "reload me", c1: "true" });
       await page.reload();
       await expect(item.getByTestId("text")).toHaveValue("reload me");
       await expect(item.getByTestId("checkboxA")).toBeChecked();

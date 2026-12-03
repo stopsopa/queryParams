@@ -115,15 +115,28 @@ A config describes every value kept in the URL:
 - **Key function**: `(key, ctx) => string` builds the final URL key, e.g. `` (key, i) => `${key}-${i}` ``
   gives `t-1`, `c1-1`, `t-3`. Many instances of one component, each with its own slice of the URL.
 - `null` as a value resets a param to its default.
+- **Short urls by convention**: shortest possible keys (`getParam: "t"`, one or two characters) and short
+  readable values (`1` / `0`, comma separated lists; `JSON.stringify` only when really needed - it is shown
+  as a commented alternative in the demos). Recommended in `SKILL.md` and applied in all four demos.
+- **Readable urls, automatically**: `:` `,` `/` are written as they are (`?p=https://a/b,c:d` instead of
+  `%3A` `%2C` `%2F`); reading back gives the same values. The user of the library does not call anything
+  for it: every `URLSearchParams` the library returns is a `ReadableURLSearchParams` (subclass with
+  `toString()` doing the restore, `core/queryParams.ts`), and the library writes the url itself wherever
+  it can (`createUseQueryParams` takes an optional `navigate` for that). `stringifySearchParams()` stays
+  exported for a plain `URLSearchParams` created by hand. The why, with a console example, is in the
+  comment above that function.
+- **Short urls by convention**: shortest possible keys (`getParam: "t"`, one or two characters) and short
+  readable values (`1` / `0`, comma separated lists; `JSON.stringify` only when really needed - it is shown
+  as a commented alternative in the demos). Recommended in `SKILL.md` and applied in all four demos.
 
 Flavours on top of the same core:
 
-| API                                           | Where is the state                    | Who writes the URL                           |
-| --------------------------------------------- | ------------------------------------- | -------------------------------------------- |
-| `core`: `createQueryParams(config, keyFn?)`   | nowhere, pure functions               | caller                                       |
-| `core`: `createLocationStore(qp, ctx?)`       | the URL                               | the store (`history.replaceState`)           |
-| `react`: `modURLSearchParams(config, keyFn?)` | the URL                               | the hook, through injected `navigate`        |
-| `react`: `createUseQueryParams(config)`       | local state synced from the URL input | caller (hook returns next `URLSearchParams`) |
+| API                                           | Where is the state                    | Who writes the URL                                       |
+| --------------------------------------------- | ------------------------------------- | -------------------------------------------------------- |
+| `core`: `createQueryParams(config, keyFn?)`   | nowhere, pure functions               | caller                                                   |
+| `core`: `createLocationStore(qp, ctx?)`       | the URL                               | the store (`history.replaceState`)                       |
+| `react`: `modURLSearchParams(config, keyFn?)` | the URL                               | the hook, through injected `navigate`                    |
+| `react`: `createUseQueryParams(config)`       | local state synced from the URL input | the hook when `navigate` is passed, otherwise the caller |
 
 Rule for both flavours: same config, same URL format, same behaviour. A URL produced by a React demo
 opens in the matching native JS demo with the same state and the other way round (covered by Playwright).
@@ -252,7 +265,7 @@ dist/
   - React (bundled): `import { getThrow } from "envprocessor"`;
   - native JS (no bundler, bare specifier does not resolve): `scripts/preprocess.ts` copies the library
     to `demo/vanilla/env.js` (+ `env.d.ts`), pages `import { getThrow } from "./env.js"`;
-  - used in `demo/react/sourceUrl.ts` and `demo/vanilla/sourceUrl.ts`.
+  - used in `demo/react/gitHubSourceUrl.ts` and `demo/vanilla/gitHubSourceUrl.ts`.
 - Generated and gitignored: `public/preprocessed.js`, `demo/vanilla/env.js`, `demo/vanilla/env.d.ts`.
   `pnpm preprocess` runs as the first step of `dev`, `build`, `typecheck` and `lint`.
 - To expose a new variable: add it to `.env`, make the mask match its name
@@ -268,15 +281,17 @@ Homepage `index.html`:
 | UrlSerialiser Demo     | `demo/react/url-serialiser.html`     | `demo/vanilla/url-serialiser.html`     |
 | UrlSerialiser Mod Demo | `demo/react/url-serialiser-mod.html` | `demo/vanilla/url-serialiser-mod.html` |
 
-Every demo page has: `off` (same page without query string), `up ..` (homepage), a link to the other
-flavour of the same demo carrying the current query string, an example preset, and `source`.
+Every demo page has, in this order: the url bar (current url + copy), three presets as primary (blue) buttons - `reset` (same page
+without query string), `example A` (every field set, text = `https://github.com/a/b,c:d` to show the
+readable url) and `example B` (every field set the other way) - then `up ..` (homepage), a link to the
+other flavour of the same demo carrying the current query string, and `source`.
 
 - **UrlSerialiser Demo**: one form (text, radio group, multiple choice, two checkboxes) bound to the URL
-  with full key names, "Reconfigure" (`setParams`), "Reset to defaults" (`null`), dump of `params` and `diff`.
+  with short keys (`t`, `r`, `m`, `c1`, `c2`), "Reconfigure" (`setParams`), "Reset to defaults" (`null`), dump of `params` and `diff`.
   React: `createUseQueryParams`. Native JS: `createQueryParams` + `createLocationStore`.
 - **UrlSerialiser Mod Demo**: the same form repeated per index with short indexed keys
   (`t-1`, `r-1`, `m-1`, `c1-1`, `c2-1`), "Add component", "Delete #i", "Reconfigure #i",
-  the `1, 3 example` preset, dump of `params` and the instance's own query slice.
+  dump of `params` and the instance's own query slice.
   React: `modURLSearchParams` with `React.memo` children. Native JS: one `createLocationStore(qp, i)` per instance.
 
 Both flavours of a demo have the same markup, the same `data-testid`s and the same URL format.

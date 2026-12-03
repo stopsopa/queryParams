@@ -1,3 +1,5 @@
+import { extractSearchParams, stringifySearchParams } from "./queryParams.ts";
+
 import type { ParamUpdates, QueryParams } from "./queryParams.ts";
 
 /**
@@ -20,7 +22,8 @@ const EVENT = "queryparams:change";
  * and notifies all stores and onLocationChange() listeners.
  */
 export function navigate(search: string | URLSearchParams): void {
-  const query = search.toString().replace(/^\?/, "");
+  // string is taken as it is, any URLSearchParams (also a plain one) is written readable: : , / not percent encoded
+  const query = (typeof search === "string" ? search : stringifySearchParams(search)).replace(/^\?/, "");
   const url = window.location.pathname + (query ? `?${query}` : "") + window.location.hash;
   window.history.replaceState(window.history.state, "", url);
   window.dispatchEvent(new Event(EVENT));
@@ -72,7 +75,7 @@ export default function createLocationStore<C, Ctx = unknown>(qp: QueryParams<C,
   });
 
   function setParams(updates: ParamUpdates<C>): void {
-    const current = new URLSearchParams(window.location.search);
+    const current = extractSearchParams(window.location.search);
     const next = qp.apply(current, updates, ctx);
     if (next.toString() !== current.toString()) {
       navigate(next);
