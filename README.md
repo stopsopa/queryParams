@@ -39,7 +39,7 @@ Two flavours, the same behaviour and the same url format:
 
 ## The library directory
 
-`queryparams/` contains the library and nothing else. It is the single source of truth: demos, tests
+[`queryparams/`](queryparams) contains the library and nothing else. It is the single source of truth: demos, tests
 and the published site use the files from there, and it is also a skill for AI agents (`SKILL.md`),
 so to use the library in another project copy this directory.
 
