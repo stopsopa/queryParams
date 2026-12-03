@@ -2,7 +2,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 
 import LZString from "lz-string";
 
-import gitHubSourceUrl from "./gitHubSourceUrl.ts";
+import githubSourceUrl from "./githubSourceUrl.ts";
 import UrlBar from "./UrlBar.tsx";
 
 import modURLSearchParams from "../../queryparams/react/modURLSearchParams.ts";
@@ -65,7 +65,7 @@ export default function LzStringDemo() {
           the same in native JS
         </a>
         <a
-          href={gitHubSourceUrl("demo/react/LzString.tsx")}
+          href={githubSourceUrl("demo/react/LzString.tsx")}
           className="gcp-css secondary"
           target="_blank"
           data-testid="source"

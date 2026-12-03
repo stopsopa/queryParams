@@ -1,7 +1,7 @@
 import createQueryParams from "../../queryparams/core/queryParams.ts";
 import createLocationStore, { navigate, onLocationChange } from "../../queryparams/core/locationStore.ts";
 
-import gitHubSourceUrl from "./gitHubSourceUrl.ts";
+import githubSourceUrl from "./githubSourceUrl.ts";
 
 const radioOptions = ["radio1", "radio2", "radio3"] as const;
 type RadioOptionType = (typeof radioOptions)[number];
@@ -71,7 +71,7 @@ const items = document.querySelector<HTMLElement>("#items")!;
 const listElement = document.querySelector<HTMLElement>('[data-testid="list"]')!;
 const otherFlavour = document.querySelector<HTMLAnchorElement>('[data-testid="other-flavour"]')!;
 
-document.querySelector<HTMLAnchorElement>('[data-testid="source"]')!.href = gitHubSourceUrl(
+document.querySelector<HTMLAnchorElement>('[data-testid="source"]')!.href = githubSourceUrl(
   "demo/vanilla/url-serialiser-mod.ts",
 );
 

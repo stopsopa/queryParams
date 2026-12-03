@@ -1,7 +1,7 @@
 import createQueryParams from "../../queryparams/core/queryParams.ts";
 import createLocationStore from "../../queryparams/core/locationStore.ts";
 
-import gitHubSourceUrl from "./gitHubSourceUrl.ts";
+import githubSourceUrl from "./githubSourceUrl.ts";
 import lzConfig, { languages } from "./lzConfig.ts";
 
 import type { Language } from "./lzConfig.ts";
@@ -26,7 +26,7 @@ const stats = document.querySelector<HTMLElement & { value: string }>('[data-tes
 const otherFlavour = document.querySelector<HTMLAnchorElement>('[data-testid="other-flavour"]')!;
 
 document.querySelector<HTMLAnchorElement>('[data-testid="source"]')!.href =
-  gitHubSourceUrl("demo/vanilla/lz-string.ts");
+  githubSourceUrl("demo/vanilla/lz-string.ts");
 
 // url -> controls
 function render() {

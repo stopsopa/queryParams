@@ -1,4 +1,4 @@
-import gitHubSourceUrl from "./gitHubSourceUrl.ts";
+import githubSourceUrl from "./githubSourceUrl.ts";
 import UrlBar from "./UrlBar.tsx";
 
 import { useLocation, useNavigate } from "react-router-dom";
@@ -104,7 +104,7 @@ export default function UrlSerialiser() {
           the same in native JS
         </a>
         <a
-          href={gitHubSourceUrl("demo/react/UrlSerialiser.tsx")}
+          href={githubSourceUrl("demo/react/UrlSerialiser.tsx")}
           className="gcp-css secondary"
           target="_blank"
           data-testid="source"

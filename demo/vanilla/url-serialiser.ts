@@ -1,7 +1,7 @@
 import createQueryParams from "../../queryparams/core/queryParams.ts";
 import createLocationStore from "../../queryparams/core/locationStore.ts";
 
-import gitHubSourceUrl from "./gitHubSourceUrl.ts";
+import githubSourceUrl from "./githubSourceUrl.ts";
 
 const selectOptions = ["item1", "item2", "item3", "item4"];
 
@@ -68,7 +68,7 @@ const checkboxB = document.querySelector<HTMLInputElement>('[data-testid="checkb
 const dump = document.querySelector<HTMLElement & { value: string }>('[data-testid="dump"]')!; // read only <ace-editor>
 const otherFlavour = document.querySelector<HTMLAnchorElement>('[data-testid="other-flavour"]')!;
 
-document.querySelector<HTMLAnchorElement>('[data-testid="source"]')!.href = gitHubSourceUrl(
+document.querySelector<HTMLAnchorElement>('[data-testid="source"]')!.href = githubSourceUrl(
   "demo/vanilla/url-serialiser.ts",
 );
 

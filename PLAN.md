@@ -266,7 +266,7 @@ dist/
   - React (bundled): `import { getThrow } from "envprocessor"`;
   - native JS (no bundler, bare specifier does not resolve): `scripts/preprocess.ts` copies the library
     to `demo/vanilla/env.js` (+ `env.d.ts`), pages `import { getThrow } from "./env.js"`;
-  - used in `demo/react/gitHubSourceUrl.ts` and `demo/vanilla/gitHubSourceUrl.ts`.
+  - used in `demo/react/githubSourceUrl.ts` and `demo/vanilla/githubSourceUrl.ts`.
 - Generated and gitignored: `public/preprocessed.js`, `demo/vanilla/env.js`, `demo/vanilla/env.d.ts`.
   `pnpm preprocess` runs as the first step of `dev`, `build`, `typecheck` and `lint`.
 - To expose a new variable: add it to `.env`, make the mask match its name

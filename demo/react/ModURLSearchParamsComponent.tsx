@@ -1,6 +1,6 @@
 import React, { useCallback, useMemo } from "react";
 
-import gitHubSourceUrl from "./gitHubSourceUrl.ts";
+import githubSourceUrl from "./githubSourceUrl.ts";
 import UrlBar from "./UrlBar.tsx";
 
 import { useLocation, useNavigate } from "react-router-dom";
@@ -166,7 +166,7 @@ export default function ParentComponent() {
           the same in native JS
         </a>
         <a
-          href={gitHubSourceUrl("demo/react/ModURLSearchParamsComponent.tsx")}
+          href={githubSourceUrl("demo/react/ModURLSearchParamsComponent.tsx")}
           className="gcp-css secondary"
           target="_blank"
           data-testid="source"
