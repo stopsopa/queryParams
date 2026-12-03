@@ -1,0 +1,23 @@
+┌─────────┬──────────────────────────────┬────────────────────────────────────────────────────────┬───────────────────────────────────────┬────────────┐
+│ (index) │ global                       │ global_link                                            │ local                                 │ duplicated │
+├─────────┼──────────────────────────────┼────────────────────────────────────────────────────────┼───────────────────────────────────────┼────────────┤
+│ 0       │ 'ace-editor-web-component'   │ '~/.agents/skills/ace-editor-web-component/SKILL.md'   │ ''                                    │ ''         │
+│ 1       │ 'alert-webcomponent'         │ '~/.agents/skills/alert-webcomponent/SKILL.md'         │ ''                                    │ ''         │
+│ 2       │ 'bash-scripting'             │ '~/.agents/skills/bash-scripting/SKILL.md'             │ ''                                    │ ''         │
+│ 3       │ 'bash-tests'                 │ '~/.agents/skills/bash-tests/SKILL.md'                 │ ''                                    │ ''         │
+│ 4       │ 'coding-style'               │ '~/.agents/skills/coding-style/SKILL.md'               │ ''                                    │ ''         │
+│ 5       │ 'docker-coding-style'        │ '~/.agents/skills/docker-coding-style/SKILL.md'        │ ''                                    │ ''         │
+│ 6       │ 'envprocessor'               │ '~/.agents/skills/envprocessor/SKILL.md'               │ ''                                    │ ''         │
+│ 7       │ 'gcp-css'                    │ '~/.agents/skills/gcp-css/SKILL.md'                    │ ''                                    │ ''         │
+│ 8       │ 'gits'                       │ '~/.agents/skills/gits/SKILL.md'                       │ ''                                    │ ''         │
+│ 9       │ 'grug'                       │ '~/.agents/skills/grug/SKILL.md'                       │ ''                                    │ ''         │
+│ 10      │ 'hardlink'                   │ '~/.agents/skills/hardlink/SKILL.md'                   │ ''                                    │ ''         │
+│ 11      │ 'modal'                      │ '~/.agents/skills/modal/SKILL.md'                      │ ''                                    │ ''         │
+│ 12      │ 'monaco-editor-webcomponent' │ '~/.agents/skills/monaco-editor-webcomponent/SKILL.md' │ ''                                    │ ''         │
+│ 13      │ 'popover-api'                │ '~/.agents/skills/popover-api/SKILL.md'                │ ''                                    │ ''         │
+│ 14      │ 'prettier'                   │ '~/.agents/skills/prettier/SKILL.md'                   │ ''                                    │ ''         │
+│ 15      │ ''                           │ ''                                                     │ '.agents/skills/queryparams/SKILL.md' │ ''         │
+│ 16      │ 'textarea-resize'            │ '~/.agents/skills/textarea-resize/SKILL.md'            │ ''                                    │ ''         │
+│ 17      │ 'vanilla-tabs'               │ '~/.agents/skills/vanilla-tabs/SKILL.md'               │ ''                                    │ ''         │
+│ 18      │ 'xx'                         │ '~/.agents/skills/xx/SKILL.md'                         │ ''                                    │ ''         │
+└─────────┴──────────────────────────────┴────────────────────────────────────────────────────────┴───────────────────────────────────────┴────────────┘

@@ -1,4 +1,9 @@
 import { defineConfig, devices } from "@playwright/test";
+import { getIntegerThrow } from "envprocessor";
+
+import "./scripts/env.ts"; // loads .env to process.env
+
+const baseURL = `http://localhost:${getIntegerThrow("PREVIEW_PORT")}/`;
 
 /**
  * Tests run against the BUILT site (dist/) served by "vite preview" - exactly what is
@@ -14,13 +19,13 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
   use: {
-    baseURL: "http://localhost:4173/",
+    baseURL,
     trace: "on-first-retry",
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
     command: "pnpm preview",
-    url: "http://localhost:4173/",
+    url: baseURL,
     reuseExistingServer: !process.env.CI,
   },
 });

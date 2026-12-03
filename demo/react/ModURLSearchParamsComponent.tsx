@@ -1,5 +1,7 @@
 import React, { useCallback, useMemo } from "react";
 
+import sourceUrl from "./sourceUrl.ts";
+
 import { useLocation, useNavigate } from "react-router-dom";
 
 import type { NavigateFunction } from "react-router-dom";
@@ -147,9 +149,10 @@ export default function ParentComponent() {
           1, 3 example
         </a>
         <a
-          href="https://github.com/stopsopa/queryParams/blob/main/demo/react/ModURLSearchParamsComponent.tsx"
+          href={sourceUrl("demo/react/ModURLSearchParamsComponent.tsx")}
           className="gcp-css secondary"
           target="_blank"
+          data-testid="source"
         >
           source
         </a>

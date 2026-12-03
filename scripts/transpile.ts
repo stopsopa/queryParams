@@ -4,7 +4,7 @@
  *
  *   node scripts/transpile.ts            transpile once
  *   node scripts/transpile.ts --watch    transpile once and then on every change
- *   node scripts/transpile.ts --check    exit 1 if any .js is missing or out of date (CI)
+ *   node scripts/transpile.ts --check    exit 1 if committed queryparams/core/*.js are missing or out of date (CI)
  *
  * esbuild without bundling does not touch import specifiers, so relative "./x.ts"
  * imports are rewritten here to "./x.js".
@@ -15,11 +15,13 @@ import { transform } from "esbuild";
 
 const root = path.resolve(import.meta.dirname, "..");
 
-// directories with files for the browser (not recursive)
-const dirs = ["queryparams/core", "demo/vanilla"];
-
 const watch = process.argv.includes("--watch");
 const check = process.argv.includes("--check");
+
+// directories with files for the browser (not recursive)
+// queryparams/core/*.js are committed (part of the library) - only these can be checked,
+// demo/vanilla/*.js are gitignored and always generated
+const dirs = check ? ["queryparams/core"] : ["queryparams/core", "demo/vanilla"];
 
 function sources(): string[] {
   return dirs.flatMap((dir) =>

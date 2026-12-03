@@ -1,6 +1,8 @@
 import createQueryParams from "../../queryparams/core/queryParams.ts";
 import createLocationStore, { navigate, onLocationChange } from "../../queryparams/core/locationStore.ts";
 
+import sourceUrl from "./sourceUrl.ts";
+
 const radioOptions = ["radio1", "radio2", "radio3"] as const;
 type RadioOptionType = (typeof radioOptions)[number];
 
@@ -59,6 +61,8 @@ const items = document.querySelector<HTMLElement>("#items")!;
 const listElement = document.querySelector<HTMLElement>('[data-testid="list"]')!;
 const otherFlavour = document.querySelector<HTMLAnchorElement>('[data-testid="other-flavour"]')!;
 
+document.querySelector<HTMLAnchorElement>('[data-testid="source"]')!.href = sourceUrl("demo/vanilla/url-serialiser-mod.ts");
+
 // ─── one instance of the component, bound to its own slice of the url ────────
 
 function createItem(i: number) {
@@ -66,14 +70,12 @@ function createItem(i: number) {
   wrapper.innerHTML = template.innerHTML.replaceAll("__i__", String(i));
   const element = wrapper.firstElementChild as HTMLElement;
 
-  const $ = <T extends HTMLElement>(testid: string) => element.querySelector<T>(`[data-testid="${testid}"]`)!;
-
-  const text = $<HTMLInputElement>("text");
+  const text = element.querySelector<HTMLInputElement>('[data-testid="text"]')!;
   const radios = Array.from(element.querySelectorAll<HTMLInputElement>('input[type="radio"]'));
   const multi = Array.from(element.querySelectorAll<HTMLInputElement>("input[data-multi]"));
-  const checkboxA = $<HTMLInputElement>("checkboxA");
-  const checkboxB = $<HTMLInputElement>("checkboxB");
-  const dump = $("dump");
+  const checkboxA = element.querySelector<HTMLInputElement>('[data-testid="checkboxA"]')!;
+  const checkboxB = element.querySelector<HTMLInputElement>('[data-testid="checkboxB"]')!;
+  const dump = element.querySelector<HTMLElement>('[data-testid="dump"]')!;
 
   // store governs only t-i, r-i, m-i, c1-i, c2-i - subscribe() fires only when one of them changes
   const store = createLocationStore(qp, i);
@@ -118,7 +120,7 @@ function createItem(i: number) {
 
   checkboxB.addEventListener("change", () => store.setParam("checkboxB", checkboxB.checked));
 
-  $("reconfigure").addEventListener("click", () => {
+  element.querySelector<HTMLElement>('[data-testid="reconfigure"]')!.addEventListener("click", () => {
     // all of these changes in one go - one url change, one render
     if (store.getParams().radio === "radio2") {
       store.setParams({
@@ -139,7 +141,7 @@ function createItem(i: number) {
     });
   });
 
-  $("delete").addEventListener("click", () => {
+  element.querySelector<HTMLElement>('[data-testid="delete"]')!.addEventListener("click", () => {
     const next = new URLSearchParams(window.location.search);
     // remove only the keys belonging to index i
     qp.urlKeys(i).forEach((key) => next.delete(key));

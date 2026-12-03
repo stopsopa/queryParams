@@ -20,12 +20,7 @@
       <a href="../../" class="gcp-css secondary">up ..</a>
       <a href="../react/url-serialiser.html" class="gcp-css secondary" data-testid="other-flavour">the same in React</a>
       <a href="?text=hello&radio=option2&multiSelect=%5B%22item1%22%2C%22item3%22%5D&checkboxA=true&foreign=stays" class="gcp-css secondary">example</a>
-      <a
-        href="https://github.com/stopsopa/queryParams/blob/main/demo/vanilla/url-serialiser.ts"
-        class="gcp-css secondary"
-        target="_blank"
-        >source</a
-      >
+      <a class="gcp-css secondary" target="_blank" data-testid="source">source</a>
     </nav>
 
     <div class="qp-item" data-testid="item">
@@ -74,6 +69,8 @@
       <pre class="qp-dump" data-testid="dump"></pre>
     </div>
 
+    <!-- window.process.env generated from .env by scripts/preprocess.ts - has to be before the code of the page -->
+    <script src="../../preprocessed.js"></script>
     <script type="module" src="./url-serialiser.js"></script>
   </body>
 </html>

@@ -1,5 +1,8 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
+import { getIntegerThrow } from "envprocessor";
+
+import "./scripts/env.ts"; // loads .env to process.env
 
 /**
  * Vite builds: the homepage and the React demos (multi page - every demo is a real html file,
@@ -14,9 +17,15 @@ export default defineConfig({
   base: "./",
   plugins: [react()],
   server: {
+    port: getIntegerThrow("DEV_PORT"),
+    strictPort: true,
     watch: {
       ignored: ["**/__linked/**"],
     },
+  },
+  preview: {
+    port: getIntegerThrow("PREVIEW_PORT"),
+    strictPort: true,
   },
   optimizeDeps: {
     entries: reactPages,

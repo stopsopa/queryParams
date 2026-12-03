@@ -1,6 +1,8 @@
 import createQueryParams from "../../queryparams/core/queryParams.ts";
 import createLocationStore from "../../queryparams/core/locationStore.ts";
 
+import sourceUrl from "./sourceUrl.ts";
+
 const selectOptions = ["item1", "item2", "item3", "item4"];
 
 /**
@@ -44,16 +46,15 @@ const qp = createQueryParams({
 // the url of the page is the state: store reads from it and writes to it (history.replaceState)
 const store = createLocationStore(qp);
 
-const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
-const $$ = <T extends HTMLElement>(selector: string) => Array.from(document.querySelectorAll<T>(selector));
+const text = document.querySelector<HTMLInputElement>('[data-testid="text"]')!;
+const radios = Array.from(document.querySelectorAll<HTMLInputElement>('input[name="radio"]'));
+const multi = Array.from(document.querySelectorAll<HTMLInputElement>("input[data-multi]"));
+const checkboxA = document.querySelector<HTMLInputElement>('[data-testid="checkboxA"]')!;
+const checkboxB = document.querySelector<HTMLInputElement>('[data-testid="checkboxB"]')!;
+const dump = document.querySelector<HTMLElement>('[data-testid="dump"]')!;
+const otherFlavour = document.querySelector<HTMLAnchorElement>('[data-testid="other-flavour"]')!;
 
-const text = $<HTMLInputElement>('[data-testid="text"]');
-const radios = $$<HTMLInputElement>('input[name="radio"]');
-const multi = $$<HTMLInputElement>("input[data-multi]");
-const checkboxA = $<HTMLInputElement>('[data-testid="checkboxA"]');
-const checkboxB = $<HTMLInputElement>('[data-testid="checkboxB"]');
-const dump = $('[data-testid="dump"]');
-const otherFlavour = $<HTMLAnchorElement>('[data-testid="other-flavour"]');
+document.querySelector<HTMLAnchorElement>('[data-testid="source"]')!.href = sourceUrl("demo/vanilla/url-serialiser.ts");
 
 // url -> controls
 function render() {
@@ -94,7 +95,7 @@ checkboxA.addEventListener("change", () => store.setParam("checkboxA", checkboxA
 
 checkboxB.addEventListener("change", () => store.setParam("checkboxB", checkboxB.checked));
 
-$('[data-testid="reconfigure"]').addEventListener("click", () =>
+document.querySelector<HTMLElement>('[data-testid="reconfigure"]')!.addEventListener("click", () =>
   // many params, one url change
   store.setParams({
     text: "reconfigured",
@@ -105,7 +106,7 @@ $('[data-testid="reconfigure"]').addEventListener("click", () =>
   }),
 );
 
-$('[data-testid="reset"]').addEventListener("click", () =>
+document.querySelector<HTMLElement>('[data-testid="reset"]')!.addEventListener("click", () =>
   // null = back to default = key removed from the url
   store.setParams({ text: null, radio: null, multiSelect: null, checkboxA: null, checkboxB: null }),
 );

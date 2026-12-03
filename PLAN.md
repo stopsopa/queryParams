@@ -161,7 +161,11 @@ opens in the matching native JS demo with the same state and the other way round
   scripts/
     transpile.ts                    esbuild, section 6.1
     assemble.ts                     copies non-Vite files to dist/, section 6.3
+    env.ts                          loads .env for node scripts and configs, section 6.5
+    preprocess.ts                   env vars for the browser (envprocessor), section 6.5
+  .env                              all env vars with description, committed (no secrets)
   .github/workflows/tests.yml, pages.yml
+  xx.ts                             menu of project commands: server, build, prod, test (section 6.4)
   package.json, pnpm-lock.yaml, pnpm-workspace.yaml
   vite.config.ts, tsconfig*.json, eslint.config.js, playwright.config.ts
   public/favicon.svg
@@ -218,6 +222,42 @@ dist/
 
 - `pnpm dev`: transpile watch + Vite dev server. React pages with HMR, native JS pages served as files.
 - `pnpm preview`: serves the built `dist/` on port 4173, exactly what GitHub Pages serves.
+- `xx.ts` ([xx](https://github.com/stopsopa/xx) menu) wraps the above:
+  - `xx dev`: transpile watch + Vite dev server on port 5173.
+  - `xx build`: `pnpm build`.
+  - `xx prod`: build, then a plain static file server (python `http.server`, no Vite, no SPA fallback)
+    serving `dist/` under `http://localhost:4174/queryParams/`, the same subdirectory as on GitHub Pages.
+  - `xx test`: the same steps as `tests.yml`.
+
+### 6.5 Environment variables: `.env` + envprocessor
+
+- `.env` is the single place for configuration and it is **committed**: there are no secrets in it
+  (ports, paths, public urls), every variable is described there, CI uses it as it is. There is no
+  `.env.example`. Local variants (`.env.*`) are gitignored and selected with `ENVFILE=.env.ci`.
+  If a secret is ever needed, it must not go to the committed `.env`.
+- Variables: `PROJECT_NAME`, `DEV_PORT` (Vite dev), `PREVIEW_PORT` (Vite preview, Playwright),
+  `PROD_PORT` and `PAGES_BASE_PATH` (`xx prod`), `PUBLIC_GITHUB_URL`, `PUBLIC_GITHUB_BRANCH` ("source"
+  links in the demos), `EXPOSE_EXTRA_ENV_VARIABLES` (mask of what the browser may see).
+- Three readers, one file, the same values:
+
+  | Reader                                   | How                                                                 |
+  | ---------------------------------------- | ------------------------------------------------------------------- |
+  | `xx.ts` commands (bash)                  | the `env` snippet at the top of `xx.ts`: checks the file, `set -a; source` - variables are exported to everything the command starts |
+  | node: `vite.config.ts`, `playwright.config.ts`, `scripts/*.ts` | `import "./scripts/env.ts"` (`process.loadEnvFile`, values already in the environment win), then getters from `envprocessor` (`getIntegerThrow("DEV_PORT")`), never raw `process.env.X` |
+  | browser (demos)                          | [envprocessor](https://github.com/stopsopa/envprocessor): `scripts/preprocess.ts` writes `public/preprocessed.js` (`window.process.env`) with only the variables matching `EXPOSE_EXTRA_ENV_VARIABLES` |
+
+- Browser side:
+  - pages load `<script src="../../preprocessed.js">` before their code (Vite serves `public/` from the
+    root in dev and copies it to `dist/`; `vite-ignore` on the tag because it is not bundled);
+  - React (bundled): `import { getThrow } from "envprocessor"`;
+  - native JS (no bundler, bare specifier does not resolve): `scripts/preprocess.ts` copies the library
+    to `demo/vanilla/env.js` (+ `env.d.ts`), pages `import { getThrow } from "./env.js"`;
+  - used in `demo/react/sourceUrl.ts` and `demo/vanilla/sourceUrl.ts`.
+- Generated and gitignored: `public/preprocessed.js`, `demo/vanilla/env.js`, `demo/vanilla/env.d.ts`.
+  `pnpm preprocess` runs as the first step of `dev`, `build`, `typecheck` and `lint`.
+- To expose a new variable: add it to `.env`, make the mask match its name
+  (prefix `PUBLIC_` is already matched), restart `xx dev`. Everything matched is public.
+- `queryparams/` (the library) does not use env vars and does not depend on envprocessor.
 
 ## 7. Demos
 

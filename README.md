@@ -21,6 +21,17 @@ so to use the library in another project copy this directory.
 
 ## Development
 
+Through the [xx](https://github.com/stopsopa/xx) menu (`xx.ts`):
+
+```sh
+xx dev            # vite dev mode + transpile watch         http://localhost:5173/   (ports: .env)
+xx build          # build entire site to dist/
+xx prod           # build + plain static server of dist/    http://localhost:4174/queryParams/  (like GitHub Pages)
+xx test           # everything CI runs: transpile check, lint, unit tests, build, playwright
+```
+
+Or directly:
+
 ```sh
 pnpm install
 pnpm dev          # transpile (watch) + vite dev server

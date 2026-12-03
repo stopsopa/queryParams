@@ -1,3 +1,5 @@
+import sourceUrl from "./sourceUrl.ts";
+
 import { useLocation, useSearchParams } from "react-router-dom";
 
 import { createUseQueryParams } from "../../queryparams/react/createUseQueryParams.ts";
@@ -78,9 +80,10 @@ export default function UrlSerialiser() {
           example
         </a>
         <a
-          href="https://github.com/stopsopa/queryParams/blob/main/demo/react/UrlSerialiser.tsx"
+          href={sourceUrl("demo/react/UrlSerialiser.tsx")}
           className="gcp-css secondary"
           target="_blank"
+          data-testid="source"
         >
           source
         </a>
