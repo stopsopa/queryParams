@@ -1,16 +1,16 @@
 import assert from "node:assert";
 import { describe, it } from "node:test";
 
-import createQueryParams, { extractSearchParams, stringifySearchParams } from "../queryparams/core/queryParams.ts";
+import { createQueryParams, extractSearchParams, stringifySearchParams } from "../queryparams/core/queryParams.ts";
 
 /**
  * pnpm test
  */
 const config = {
-  text: { default: "", getParam: "t", encode: (v: string) => v, decode: (v: string) => v },
+  text: { default: "", key: "t", encode: (v: string) => v, decode: (v: string) => v },
   list: {
     default: [] as string[],
-    getParam: "m",
+    key: "m",
     encode: (v: string[]) => JSON.stringify(v),
     decode: (v: string): string[] => JSON.parse(v),
   },
@@ -71,7 +71,7 @@ describe("stringifySearchParams", () => {
 
 describe("readable toString() of everything the library returns", () => {
   const qp = createQueryParams({
-    text: { default: "", getParam: "t", encode: (v: string) => v, decode: (v: string) => v },
+    text: { default: "", key: "t", encode: (v: string) => v, decode: (v: string) => v },
   });
 
   it("apply, separate, remove, extractSearchParams", () => {
@@ -113,7 +113,7 @@ describe("decode keeps the identity of values while the raw string is the same",
 
 describe("one state = one url: governed keys are written in the order of the config", () => {
   const def = { default: "", encode: (v: string) => v, decode: (v: string) => v };
-  const order = { text: { ...def, getParam: "t" }, radio: { ...def, getParam: "r" }, multi: { ...def, getParam: "m" } };
+  const order = { text: { ...def, key: "t" }, radio: { ...def, key: "r" }, multi: { ...def, key: "m" } };
 
   it("the order in which the values were set does not matter", () => {
     const qp = createQueryParams(order);
@@ -205,17 +205,17 @@ describe("mistakes in the config are reported when it is created", () => {
 
   it("two params with the same url key", () => {
     assert.throws(
-      () => createQueryParams({ text: { ...def, getParam: "t" }, title: { ...def, getParam: "t" } }),
+      () => createQueryParams({ text: { ...def, key: "t" }, title: { ...def, key: "t" } }),
       /params "text" and "title" use the same key in the url: "t"/,
     );
   });
 
-  it("getParam of one param equal to the name of another", () => {
-    assert.throws(() => createQueryParams({ t: def, text: { ...def, getParam: "t" } }), /"t" and "text"/);
+  it("key of one param equal to the name of another", () => {
+    assert.throws(() => createQueryParams({ t: def, text: { ...def, key: "t" } }), /"t" and "text"/);
   });
 
-  it("empty getParam", () => {
-    assert.throws(() => createQueryParams({ text: { ...def, getParam: "" } }), /param "text" has an empty getParam/);
+  it("empty key", () => {
+    assert.throws(() => createQueryParams({ text: { ...def, key: "" } }), /param "text" has an empty "key"/);
   });
 });
 
@@ -256,7 +256,7 @@ describe("stringifySearchParams: , or : at the very end stays encoded", () => {
 
   it("the library writes it that way", () => {
     const qp = createQueryParams({
-      text: { default: "", getParam: "t", encode: (v: string) => v, decode: (v: string) => v },
+      text: { default: "", key: "t", encode: (v: string) => v, decode: (v: string) => v },
     });
     assert.strictEqual(qp.apply("x=1", { text: "list:" }).toString(), "x=1&t=list%3A");
     assert.strictEqual(qp.apply("", { text: "list:" }).toString() + "", "t=list%3A");
@@ -268,7 +268,7 @@ describe("stringifySearchParams: , or : at the very end stays encoded", () => {
 describe("createQueryParams - without keyFn", () => {
   const qp = createQueryParams(config);
 
-  it("urlKey uses getParam and falls back to the name", () => {
+  it("urlKey uses key and falls back to the name", () => {
     assert.deepStrictEqual(qp.urlKeys(), ["t", "m", "flag"]);
   });
 

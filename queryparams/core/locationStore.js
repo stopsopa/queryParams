@@ -157,8 +157,8 @@ function createLocationStore(queryParams, ...ctxArg) {
 export {
   browserLocation,
   createHashLocation,
+  createLocationStore,
   createMemoryLocation,
-  createLocationStore as default,
   navigate,
   notify,
   onLocationChange

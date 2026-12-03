@@ -9,19 +9,19 @@ const selectOptions = ["item1", "item2", "item3", "item4"];
 
 /**
  * Parameters stored in the url. Each one has: default value (it also defines the type),
- * key in the url (getParam - keep it as short as possible, urls have limited length and
+ * key in the url (key - keep it as short as possible, urls have limited length and
  * shorter url is easier to read and share), encoder to url and decoder from url.
  */
 const { useQueryParams } = createUseQueryParams({
   text: {
     default: "",
-    getParam: "t",
+    key: "t",
     encode: (value: string) => value,
     decode: (value: string) => value,
   },
   radio: {
     default: "option1",
-    getParam: "r",
+    key: "r",
     // a change of this param adds an entry to the history of the browser: the back button returns
     // to the previous option. Other params replace the current entry (the default).
     history: "push",
@@ -30,7 +30,7 @@ const { useQueryParams } = createUseQueryParams({
   },
   multiSelect: {
     default: [] as string[],
-    getParam: "m",
+    key: "m",
     // list is serialised as comma separated values:  ?m=item2,item3
     // (good when a value can't contain a comma, like here - only known options are accepted back)
     //
@@ -44,13 +44,13 @@ const { useQueryParams } = createUseQueryParams({
   },
   checkboxA: {
     default: false,
-    getParam: "c1",
+    key: "c1",
     encode: (value: boolean) => (value ? "true" : "false"),
     decode: (value: string) => value === "true",
   },
   checkboxB: {
     default: true,
-    getParam: "c2",
+    key: "c2",
     encode: (value: boolean) => (value ? "true" : "false"),
     decode: (value: string) => value === "true",
   },

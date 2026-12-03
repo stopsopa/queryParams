@@ -1,4 +1,12 @@
 /**
+ * General helpers for URLSearchParams (merge, sync, compare, sort, clone).
+ *
+ * NOT a part of the library: nothing in queryparams/ uses this file, and it is not copied with the
+ * skill. It came with the original code and is kept here, with its tests
+ * (tests/toolsURLSearchParams.test.ts), for a project which wants one of these functions.
+ */
+
+/**
  * Merges multiple URLSearchParams instances. The first parameter acts as the base.
  * Subsequent parameters overwrite existing keys. If a string array is provided,
  * it acts as an allowlist, meaning only those keys will be merged from subsequent instances.

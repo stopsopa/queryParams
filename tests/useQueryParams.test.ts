@@ -13,8 +13,8 @@ import { createUseQueryParams, useLocationSearch } from "../queryparams/react/us
  * The React hook rendered on the server (no browser, no DOM).
  */
 const config = {
-  text: { default: "", getParam: "t", encode: (v: string) => v, decode: (v: string) => v },
-  open: { default: false, getParam: "o", encode: (v: boolean) => (v ? "1" : "0"), decode: (v: string) => v === "1" },
+  text: { default: "", key: "t", encode: (v: string) => v, decode: (v: string) => v },
+  open: { default: false, key: "o", encode: (v: boolean) => (v ? "1" : "0"), decode: (v: string) => v === "1" },
 };
 
 describe("useQueryParams rendered on the server", () => {

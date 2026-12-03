@@ -4,8 +4,8 @@
  *
  * const qp = createQueryParams(
  *   {
- *     text:  { default: "",    getParam: "t", encode: (v) => v, decode: (v) => v },
- *     open:  { default: false, getParam: "o", encode: (v) => (v ? "1" : "0"), decode: (v) => v === "1" },
+ *     text:  { default: "",    key: "t", encode: (v) => v, decode: (v) => v },
+ *     open:  { default: false, key: "o", encode: (v) => (v ? "1" : "0"), decode: (v) => v === "1" },
  *   },
  *   (key, i: number) => `${key}-${i}`, // optional: final url key, here "t-1", "o-1" (then the index is required below)
  * );
@@ -33,8 +33,11 @@
 export type ParamDef<T> = {
   /** value used when the key is not present in the url; its type is the type of the param */
   default: T;
-  /** key used in the url; when omitted the name of the param in the config is used. Keep it short. */
-  getParam?: string;
+  /**
+   * Key of this param in the url: { text: { key: "t", ... } }  ->  ?t=abc
+   * When omitted the name of the param in the config is used (?text=abc). Keep it short.
+   */
+  key?: string;
   encode: (value: T) => string;
   decode: (value: string) => NoInfer<T>;
   /**
@@ -307,7 +310,7 @@ export type QueryParamsOptions = {
  * Throws immediately when two params of the config use the same url key (or an empty one):
  * one would silently overwrite the other in the url.
  */
-export default function createQueryParams<C extends Record<string, unknown>, Ctx = undefined>(
+export function createQueryParams<C extends Record<string, unknown>, Ctx = undefined>(
   config: ParamConfig<C>,
   keyFn?: KeyFn<Ctx>,
   options: QueryParamsOptions = {},
@@ -318,14 +321,14 @@ export default function createQueryParams<C extends Record<string, unknown>, Ctx
   // the module loads - so on the very first run, whatever the state of the url is.
   const usedBy = new Map<string, string>();
   for (const name of names) {
-    const key = config[name].getParam ?? name;
+    const key = config[name].key ?? name;
     if (key === "") {
-      throw new Error(`queryParams: param "${name}" has an empty getParam - the key in the url can't be empty`);
+      throw new Error(`queryParams: param "${name}" has an empty "key" - the key in the url can't be empty`);
     }
     const other = usedBy.get(key);
     if (other !== undefined) {
       throw new Error(
-        `queryParams: params "${other}" and "${name}" use the same key in the url: "${key}" - give them different getParam`,
+        `queryParams: params "${other}" and "${name}" use the same key in the url: "${key}" - give them different "key"`,
       );
     }
     usedBy.set(key, name);
@@ -341,7 +344,7 @@ export default function createQueryParams<C extends Record<string, unknown>, Ctx
   }
 
   function urlKey(name: keyof C, ctx: Ctx): string {
-    const base = config[name].getParam ?? (name as string);
+    const base = config[name].key ?? (name as string);
     return keyFn ? keyFn(base, ctx) : base;
   }
 

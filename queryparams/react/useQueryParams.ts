@@ -1,7 +1,7 @@
 import { useMemo, useSyncExternalStore } from "react";
 
-import createQueryParams from "../core/queryParams.ts";
-import createLocationStore, { browserLocation } from "../core/locationStore.ts";
+import { createQueryParams } from "../core/queryParams.ts";
+import { createLocationStore, browserLocation } from "../core/locationStore.ts";
 
 import type {
   KeyFn,
@@ -24,8 +24,8 @@ import type {
  *
  * // outside of the component - the factory creates the hook once
  * const { useQueryParams } = createUseQueryParams({
- *   text:     { default: "",    getParam: "t", encode: (v) => v, decode: (v) => v },
- *   checkbox: { default: false, getParam: "c", encode: (v) => (v ? "1" : "0"), decode: (v) => v === "1" },
+ *   text:     { default: "",    key: "t", encode: (v) => v, decode: (v) => v },
+ *   checkbox: { default: false, key: "c", encode: (v) => (v ? "1" : "0"), decode: (v) => v === "1" },
  * });
  *
  * // in component

@@ -1,5 +1,5 @@
-import createQueryParams from "../../queryparams/core/queryParams.ts";
-import createLocationStore from "../../queryparams/core/locationStore.ts";
+import { createQueryParams } from "../../queryparams/core/queryParams.ts";
+import { createLocationStore } from "../../queryparams/core/locationStore.ts";
 
 import githubSourceUrl from "./githubSourceUrl.ts";
 import lzConfig, { languages } from "./lzConfig.ts";

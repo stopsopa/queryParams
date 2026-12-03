@@ -1,8 +1,9 @@
 import assert from "node:assert";
 import { beforeEach, describe, it } from "node:test";
 
-import createQueryParams from "../queryparams/core/queryParams.ts";
-import createLocationStore, {
+import { createQueryParams } from "../queryparams/core/queryParams.ts";
+import {
+  createLocationStore,
   createHashLocation,
   createMemoryLocation,
   navigate,
@@ -57,14 +58,14 @@ function fakeWindow(search = "", hash = "#h") {
 const def = { default: "", encode: (v: string) => v, decode: (v: string) => v };
 
 const config = {
-  text: { ...def, getParam: "t" },
+  text: { ...def, key: "t" },
   tags: {
     default: [] as string[],
-    getParam: "g",
+    key: "g",
     encode: (v: string[]) => v.join(","),
     decode: (v: string) => v.split(","),
   },
-  open: { default: false, getParam: "o", encode: (v: boolean) => (v ? "1" : "0"), decode: (v: string) => v === "1" },
+  open: { default: false, key: "o", encode: (v: boolean) => (v ? "1" : "0"), decode: (v: string) => v === "1" },
 };
 
 describe("locationStore", () => {
@@ -167,8 +168,8 @@ describe("locationStore", () => {
 
   it('history: "replace" by default, "push" only when a param defined with it changes', () => {
     const qp = createQueryParams({
-      text: { ...def, getParam: "t" },
-      page: { default: 1, getParam: "p", history: "push", encode: String, decode: Number },
+      text: { ...def, key: "t" },
+      page: { default: 1, key: "p", history: "push", encode: String, decode: Number },
     });
     const store = createLocationStore(qp);
     const search = () => window.entries.map((url) => new URL(url).search);
@@ -244,8 +245,8 @@ describe("createMemoryLocation: the query string in a variable, no browser", () 
 
   it("two configs on one location don't disturb each other", () => {
     const location = createMemoryLocation();
-    const a = createLocationStore(createQueryParams({ text: { ...def, getParam: "a" } }, undefined, { location }));
-    const b = createLocationStore(createQueryParams({ text: { ...def, getParam: "b" } }, undefined, { location }));
+    const a = createLocationStore(createQueryParams({ text: { ...def, key: "a" } }, undefined, { location }));
+    const b = createLocationStore(createQueryParams({ text: { ...def, key: "b" } }, undefined, { location }));
     const calls: string[] = [];
     a.subscribe(() => calls.push("a"));
     b.subscribe(() => calls.push("b"));

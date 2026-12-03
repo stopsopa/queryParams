@@ -3,8 +3,8 @@
  * typecheck (xx type / pnpm typecheck). Every "@ts-expect-error" line is a mistake which HAS TO be
  * reported by TypeScript - if it stops being an error, the typecheck fails on that comment.
  */
-import createQueryParams from "../queryparams/core/queryParams.ts";
-import createLocationStore, { createHashLocation, createMemoryLocation } from "../queryparams/core/locationStore.ts";
+import { createQueryParams } from "../queryparams/core/queryParams.ts";
+import { createLocationStore, createHashLocation, createMemoryLocation } from "../queryparams/core/locationStore.ts";
 import { createUseQueryParams } from "../queryparams/react/useQueryParams.ts";
 
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
@@ -13,7 +13,7 @@ function assertType<T extends true>(): T | void {}
 
 // one config, no annotations on encode / decode, used by every flavour
 const config = {
-  text: { default: "", getParam: "t", encode: (value: string) => value, decode: (value: string) => value },
+  text: { default: "", key: "t", encode: (value: string) => value, decode: (value: string) => value },
 };
 void config;
 
@@ -28,7 +28,7 @@ type Expected = {
 // ─── types come from "default" only, also when decode returns any (JSON.parse) ─────────────────
 
 const qp = createQueryParams({
-  text: { default: "", getParam: "t", encode: (value) => value, decode: (value) => value },
+  text: { default: "", key: "t", encode: (value) => value, decode: (value) => value },
   page: { default: 1, encode: (value) => String(value), decode: (value) => Number(value) },
   tags: { default: [] as string[], encode: (value) => JSON.stringify(value), decode: (value) => JSON.parse(value) },
   open: { default: false, encode: (value) => (value ? "1" : "0"), decode: (value) => value === "1" },
@@ -68,7 +68,7 @@ createLocationStore(qp, 1);
 // ─── with key function: ctx is required everywhere ─────────────────────────────────────────────
 
 const indexed = createQueryParams(
-  { text: { default: "", getParam: "t", encode: (value) => value, decode: (value) => value } },
+  { text: { default: "", key: "t", encode: (value) => value, decode: (value) => value } },
   (key, i: number) => `${key}-${i}`,
 );
 
@@ -111,7 +111,7 @@ createQueryParams({ text: { default: "", encode: (value) => value, decode: (valu
 // ─── React: createUseQueryParams ───────────────────────────────────────────────────────────────
 
 const plain = createUseQueryParams({
-  text: { default: "", getParam: "t", encode: (value) => value, decode: (value) => value },
+  text: { default: "", key: "t", encode: (value) => value, decode: (value) => value },
   tags: { default: [] as string[], encode: (value) => JSON.stringify(value), decode: (value) => JSON.parse(value) },
   open: { default: false, encode: (value) => (value ? "1" : "0"), decode: (value) => value === "1" },
 });
@@ -187,7 +187,7 @@ nestedValues.map.set("a", []);
 nested.apply("", { list: nestedValues.list, set: nestedValues.set, map: nestedValues.map, date: nestedValues.date });
 
 const repeated = createUseQueryParams(
-  { text: { default: "", getParam: "t", encode: (value) => value, decode: (value) => value } },
+  { text: { default: "", key: "t", encode: (value) => value, decode: (value) => value } },
   (key, i: number) => `${key}-${i}`,
 );
 

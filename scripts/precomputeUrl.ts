@@ -20,7 +20,7 @@ import { parseArgs } from "node:util";
 
 import LZString from "lz-string";
 
-import createQueryParams from "../queryparams/core/queryParams.ts";
+import { createQueryParams } from "../queryparams/core/queryParams.ts";
 import lzConfig, { defaultLanguage, languages } from "../demo/vanilla/lzConfig.ts";
 
 import type { Language } from "../demo/vanilla/lzConfig.ts";

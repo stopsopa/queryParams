@@ -13,7 +13,7 @@ import type {
  * Browser binding: the url of the page is the state. Used directly by pages without a framework,
  * and by the React hook (react/useQueryParams.ts) which is a thin layer over it.
  *
- * const qp = createQueryParams({ text: { default: "", getParam: "t", encode: (v) => v, decode: (v) => v } });
+ * const qp = createQueryParams({ text: { default: "", key: "t", encode: (v) => v, decode: (v) => v } });
  * const store = createLocationStore(qp);
  *
  * store.getParams().text;                       // read
@@ -209,7 +209,7 @@ export type LocationStore<C> = {
  * another place in the options of the config: createQueryParams(config, keyFn, { location }) -
  * see browserLocation / createHashLocation() / createMemoryLocation() above.
  */
-export default function createLocationStore<C, Ctx = undefined>(
+export function createLocationStore<C, Ctx = undefined>(
   queryParams: QueryParams<C, Ctx>,
   ...ctxArg: CtxArg<Ctx>
 ): LocationStore<C> {

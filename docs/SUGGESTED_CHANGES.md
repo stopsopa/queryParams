@@ -32,6 +32,14 @@ Already done and removed from this list:
   the address bar by default, `createHashLocation()` for hash routers, `createMemoryLocation()` for
   tests, server rendering and query strings which are not the page's own
   (`tests/locationStore.test.ts`, `tests/useQueryParams.test.ts`);
+- repeated keys (`?a=1&a=2`): decided, not a defect. One key holds one value; `SKILL.md` documents it,
+  shows how to keep a list in one value and how to convert existing urls with repeated keys;
+- the key of a param in the url is declared as `key` (`{ default: "", key: "t", ... }`); the old name
+  `getParam` read like a function and is gone, without an alias;
+- everything in the library is a named export, there are no default exports
+  (`import { createQueryParams } from ...`, `import { createLocationStore, navigate } from ...`);
+- `toolsURLSearchParams.ts`, which the library stopped using, moved out of the skill directory to
+  `extras/`. The library is now two core files, their `.js`, and one React file;
 - the React redesign: one hook which subscribes to the url instead of two hooks, one of them with its
   own copy of the state. It removed both measured bugs of that copy (second `setParam` in one handler
   losing the first; a write erasing url changes made by anything else), gave `params` and decoded
@@ -40,26 +48,22 @@ Already done and removed from this list:
 
 ## Summary
 
-| #   | Suggestion                                                            | Kind        | Breaking      |
-| --- | --------------------------------------------------------------------- | ----------- | ------------- |
-| 1   | `null` means "reset", so a param can't hold `null`                    | limitation  | no            |
-| 2   | Repeated keys (`?a=1&a=2`) are not supported                          | limitation  | no            |
-| 3   | Names                                                                 | cleanup     | yes (renames) |
-| 4   | `toolsURLSearchParams.ts` is not used by the library any more         | cleanup     | no            |
-| 5   | Types for the `.js` files                                             | packaging   | no            |
-| 6   | Unit tests of the React hook in a browser-like environment            | tests       | no            |
-| 7   | Safari: typed characters are lost after 100 url changes in 10 seconds | bug         | no            |
-| 8   | Reading the state does the full work on every render                  | performance | no            |
-| 9   | One store per instance of a component, and per render for object ctx  | robustness  | no            |
+| #   | Suggestion                                                            | Kind        | Breaking |
+| --- | --------------------------------------------------------------------- | ----------- | -------- |
+| 1   | `null` means "reset", so a param can't hold `null`                    | limitation  | no       |
+| 2   | Types for the `.js` files                                             | packaging   | no       |
+| 3   | Unit tests of the React hook in a browser-like environment            | tests       | no       |
+| 4   | Safari: typed characters are lost after 100 url changes in 10 seconds | bug         | no       |
+| 5   | Reading the state does the full work on every render                  | performance | no       |
+| 6   | One store per instance of a component, and per render for object ctx  | robustness  | no       |
 
-Recommended next: **7**. It loses user input in one browser. After that 8 (cheaper reads) and 4
-(a file nobody uses).
+Recommended next: **4**. It loses user input in one browser. After that 5 (cheaper reads).
 
 ## What the second review found
 
 After the React redesign every suggestion was checked again against the current code
 (`core/queryParams.ts`, `core/locationStore.ts`, `react/useQueryParams.ts`). None had become obsolete.
-Suggestions 7, 8 and 9 come from that review. Number 7 is not caused by the redesign (the old hooks
+Suggestions 4, 5 and 6 come from that review. Number 4 is not caused by the redesign (the old hooks
 wrote the url the same way); it was found by testing in a second browser engine.
 
 ---
@@ -81,70 +85,7 @@ nullable params appears: export a `RESET` constant and treat `null` as a normal 
 
 ---
 
-## 2. Repeated keys (`?a=1&a=2`) are not supported
-
-Limitation. Verified.
-
-### Issue
-
-```
-decode("t=1&t=2")  ->  { text: "1" }     only the first value is seen
-```
-
-Reading uses `get`, writing uses `set`. Foreign repeated keys are preserved (`x=1&x=2` stays), governed
-ones collapse. A list has to go into one value (comma separated), which is what the demos do.
-
-### Solution
-
-Document it as a decision in `SKILL.md` next to the comma-list recommendation: "one key = one value;
-a list is one comma separated value". No code change. If the native form is ever needed (for example
-to read urls produced by an html form), add an optional pair to `ParamDef`,
-`decodeAll(values: string[])` / `encodeAll(value): string[]`, used with `getAll` / `append` when present.
-
----
-
-## 3. Names
-
-Cleanup. Breaking (renames).
-
-### Issue
-
-After the React redesign most naming problems are gone (one hook, `searchParams`, `remove`). What is left:
-
-- `getParam` reads like a function; it is the key in the url.
-- `createQueryParams` and `createLocationStore` are default exports, `createUseQueryParams` is a named export.
-- `urlKey` / `urlKeys` (functions of the core) and `getParam` (field of the config) name the same thing differently.
-
-### Solution
-
-- In `ParamDef` add `key?: string` as the preferred name and keep `getParam` as an accepted alias
-  (`config[name].key ?? config[name].getParam ?? name`). Switch `SKILL.md` and the demos to `key`.
-- Export all three factories as named exports and keep the two default exports for one version.
-
----
-
-## 4. `toolsURLSearchParams.ts` is not used by the library any more
-
-Cleanup.
-
-### Issue
-
-Since the keys are written in the order of the config, `core/queryParams.ts` builds its slices of the
-url itself and no longer imports `core/toolsURLSearchParams.ts`. Nothing in the library uses any of
-its six functions, yet every project which copies the skill gets the file (119 lines) and its `.js`.
-`mergeURLSearchParams` also has surprising rules (the position of the filter array among the
-arguments does not matter; the first `URLSearchParams` ignores the filter) and its results are plain
-`URLSearchParams`, without the readable `toString()`.
-
-### Solution
-
-Move `toolsURLSearchParams.ts` and its test out of `queryparams/` into the repository, for example
-`extras/`, and remove its row from the files table of `SKILL.md`. The skill directory shrinks to two
-core files and their `.js`. If a project really uses these helpers, it can copy that one file.
-
----
-
-## 5. Types for the `.js` files
+## 2. Types for the `.js` files
 
 Packaging.
 
@@ -165,7 +106,7 @@ which version of the library it is.
 
 ---
 
-## 6. Unit tests of the React hook in a browser-like environment
+## 3. Unit tests of the React hook in a browser-like environment
 
 Tests.
 
@@ -186,7 +127,7 @@ They run in `pnpm test`, so they are part of `xx test` and CI without changes to
 
 ---
 
-## 7. Safari: typed characters are lost after 100 url changes in 10 seconds
+## 4. Safari: typed characters are lost after 100 url changes in 10 seconds
 
 Bug. Verified in WebKit (the engine of Safari). `core/locationStore.ts`, `navigate`.
 
@@ -232,7 +173,7 @@ suite on WebKit too (one more project in `playwright.config.ts`; the browser is 
 
 ---
 
-## 8. Reading the state does the full work on every render
+## 5. Reading the state does the full work on every render
 
 Performance. From reading. `core/locationStore.ts`, `getParams`.
 
@@ -264,7 +205,7 @@ Do the same in the listener inside `subscribe`. The remaining work per url chang
 
 ---
 
-## 9. One store per instance of a component, and per render for object ctx
+## 6. One store per instance of a component, and per render for object ctx
 
 Robustness. From reading. `react/useQueryParams.ts`, `useMemo(() => createLocationStore(loose, ctx), [ctx])`.
 

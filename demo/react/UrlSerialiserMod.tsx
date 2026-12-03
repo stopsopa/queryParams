@@ -17,7 +17,7 @@ type MultiSelectOptionsArray = SingleOptionType[];
 
 /**
  * Let's define parameters names and their keys to represent them in URL
- * (getParam - keep it as short as possible, urls have limited length and
+ * (key - keep it as short as possible, urls have limited length and
  * shorter url is easier to read and share)
  * And also default values, encoding and decoding functions
  */
@@ -25,19 +25,19 @@ const { useQueryParams } = createUseQueryParams(
   {
     text: {
       default: "",
-      getParam: "t",
+      key: "t",
       encode: (value) => value,
       decode: (value) => value,
     },
     radio: {
       default: defaultRadioOption as RadioOptionType,
-      getParam: "r",
+      key: "r",
       encode: (value) => value,
       decode: (value) => value as RadioOptionType,
     },
     multiSelect: {
       default: [] as MultiSelectOptionsArray,
-      getParam: "m",
+      key: "m",
       // list is serialised as comma separated values:  ?m-1=item2,item3
       // (good when a value can't contain a comma, like here - only known options are accepted back)
       //
@@ -51,13 +51,13 @@ const { useQueryParams } = createUseQueryParams(
     },
     checkboxA: {
       default: false,
-      getParam: "c1",
+      key: "c1",
       encode: (value) => (value ? "1" : "0"),
       decode: (value) => value === "1",
     },
     checkboxB: {
       default: true,
-      getParam: "c2",
+      key: "c2",
       encode: (value) => (value ? "1" : "0"),
       decode: (value) => value === "1",
     },

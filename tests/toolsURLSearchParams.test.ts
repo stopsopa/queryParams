@@ -8,7 +8,7 @@ import {
   compareNormalizedSearchParams,
   sortSearchParamsByKeyThenValue,
   syncURLSearchParams,
-} from "../queryparams/core/toolsURLSearchParams.ts";
+} from "../extras/toolsURLSearchParams.ts";
 
 /**
  * pnpm test

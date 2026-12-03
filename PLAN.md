@@ -57,7 +57,6 @@ queryparams/
   core/                         framework-free, no React, no DOM beyond URLSearchParams / history
     queryParams.ts              pure logic: config -> urlKey(s), separate, decode, diff, apply; extractSearchParams
     locationStore.ts            browser binding: store (get / set / subscribe / remove), navigate, notify, onLocationChange
-    toolsURLSearchParams.ts     helpers: merge, sync, compare, normalize, sort, clone
     *.js                        the three files above transpiled by esbuild - GENERATED and COMMITTED
   react/
     useQueryParams.ts           the React hook: subscribes a component to the url (useSyncExternalStore over the store)
@@ -71,7 +70,7 @@ queryparams/
 ### 2.2 `SKILL.md`
 
 - Audience: an AI agent. It explains by example: which files to copy for which kind of project,
-  the config (`default`, `getParam`, `encode`, `decode`), native JS usage, both React hooks, the pattern
+  the config (`default`, `key`, `encode`, `decode`), native JS usage, both React hooks, the pattern
   for many instances of one component, core functions with inputs and outputs, and a "do not" list.
 - Its examples follow the tested demos and were typechecked / executed when written. When the API
   changes, update `SKILL.md` in the same change. If `SKILL.md` and the code disagree, the code wins.
@@ -82,15 +81,15 @@ Source project: `__linked/STOPSOPA__select-component/vite-project/` (`__linked/`
 folder, restored with `ai linkrepo restore __linked.json`). The two canonical demos are the last two
 links of its `src/App.tsx`.
 
-| Source file (under `src/pages/`)         | Here                                                                            |
-| ---------------------------------------- | ------------------------------------------------------------------------------- |
-| `UrlSerialiser.tsx`                      | `demo/react/UrlSerialiser.tsx` + `demo/vanilla/url-serialiser.{html,ts}`        |
-| `params/ModURLSearchParamsComponent.tsx` | `demo/react/UrlSerialiserMod.tsx` + `demo/vanilla/url-serialiser-mod.{html,ts}` |
-| `createUseQueryParams.tsx`               | replaced by `queryparams/react/useQueryParams.ts` (see section 4)               |
-| `params/modURLSearchParams.ts`           | replaced by `queryparams/react/useQueryParams.ts` (see section 4)               |
-| `params/toolsURLSearchParams.ts`         | `queryparams/core/toolsURLSearchParams.ts` (unchanged)                          |
-| `params/toolsURLSearchParams.test.ts`    | `tests/toolsURLSearchParams.test.ts`                                            |
-| `params/skill.md`                        | seed for `queryparams/SKILL.md`                                                 |
+| Source file (under `src/pages/`)         | Here                                                                             |
+| ---------------------------------------- | -------------------------------------------------------------------------------- |
+| `UrlSerialiser.tsx`                      | `demo/react/UrlSerialiser.tsx` + `demo/vanilla/url-serialiser.{html,ts}`         |
+| `params/ModURLSearchParamsComponent.tsx` | `demo/react/UrlSerialiserMod.tsx` + `demo/vanilla/url-serialiser-mod.{html,ts}`  |
+| `createUseQueryParams.tsx`               | replaced by `queryparams/react/useQueryParams.ts` (see section 4)                |
+| `params/modURLSearchParams.ts`           | replaced by `queryparams/react/useQueryParams.ts` (see section 4)                |
+| `params/toolsURLSearchParams.ts`         | `extras/toolsURLSearchParams.ts` (not used by the library, outside of the skill) |
+| `params/toolsURLSearchParams.test.ts`    | `tests/toolsURLSearchParams.test.ts`                                             |
+| `params/skill.md`                        | seed for `queryparams/SKILL.md`                                                  |
 
 Not ported, because the two canonical demos do not use them: `createUrlObject.tsx` (`queryApply`),
 `useUrlGet.ts` (per-key hook with serializers), `namesSource.ts`.
@@ -101,14 +100,14 @@ A config describes every value kept in the URL:
 
 ```ts
 {
-  text:      { default: "",    getParam: "t",  encode: (v) => v, decode: (v) => v },
-  checkboxA: { default: false, getParam: "c1", encode: (v) => (v ? "1" : "0"), decode: (v) => v === "1" },
+  text:      { default: "",    key: "t",  encode: (v) => v, decode: (v) => v },
+  checkboxA: { default: false, key: "c1", encode: (v) => (v ? "1" : "0"), decode: (v) => v === "1" },
 }
 ```
 
 - `default`: value used when the key is absent from the URL. Its type is the type of the param.
 - `encode` / `decode`: value to string and back.
-- `getParam`: the key used in the URL (optional in core: falls back to the name of the param).
+- `key`: the key used in the URL (optional in core: falls back to the name of the param).
 - **Default elision**: a value which encodes to the same string as its default is removed from the URL.
 - **A broken URL never breaks the page**: a `decode` which throws gives the default of that param.
 - **Config mistakes fail fast**: two params with the same URL key throw when the config is created.
@@ -120,7 +119,7 @@ A config describes every value kept in the URL:
 - **Key function**: `(key, ctx) => string` builds the final URL key, e.g. `` (key, i) => `${key}-${i}` ``
   gives `t-1`, `c1-1`, `t-3`. Many instances of one component, each with its own slice of the URL.
 - `null` as a value resets a param to its default.
-- **Short urls by convention**: shortest possible keys (`getParam: "t"`, one or two characters) and short
+- **Short urls by convention**: shortest possible keys (`key: "t"`, one or two characters) and short
   readable values (`1` / `0`, comma separated lists; `JSON.stringify` only when really needed - it is shown
   as a commented alternative in the demos). Recommended in `SKILL.md` and applied in all four demos.
 - **Readable urls, automatically**: `:` `,` `/` are written as they are (`?p=https://a/b,c:d` instead of
@@ -130,7 +129,7 @@ A config describes every value kept in the URL:
   it can. `stringifySearchParams()` stays
   exported for a plain `URLSearchParams` created by hand. The why, with a console example, is in the
   comment above that function.
-- **Short urls by convention**: shortest possible keys (`getParam: "t"`, one or two characters) and short
+- **Short urls by convention**: shortest possible keys (`key: "t"`, one or two characters) and short
   readable values (`1` / `0`, comma separated lists; `JSON.stringify` only when really needed - it is shown
   as a commented alternative in the demos). Recommended in `SKILL.md` and applied in all four demos.
 
@@ -354,7 +353,7 @@ Changes made while porting:
 
 ## 9. Tests
 
-- **Unit** (`pnpm test`, `node --test`, in `tests/`): helpers of `toolsURLSearchParams` and the core
+- **Unit** (`pnpm test`, `node --test`, in `tests/`): the core, the store, the hook rendered on the server, and the helpers kept in `extras/`
   (`extractSearchParams` inputs, decode, diff, separate, default elision, `null` / `undefined`,
   foreign keys, key function).
 - **Playwright** (`pnpm e2e`, in `e2e/`), against the built site (`pnpm build` first, the config starts

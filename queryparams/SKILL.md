@@ -24,13 +24,12 @@ button all work.
 Everything in this directory is the library. Copy it into the project (copy, do not link to a remote
 url) and keep the `core/` + `react/` layout, the files import each other with relative paths.
 
-| File                           | What it is                                                                                     | Needs |
-| ------------------------------ | ---------------------------------------------------------------------------------------------- | ----- |
-| `core/queryParams.ts`          | pure logic: config -> `decode`, `diff`, `apply`, `separate`, `remove`                          | -     |
-| `core/locationStore.ts`        | browser binding without a framework: read / write / subscribe                                  | -     |
-| `core/toolsURLSearchParams.ts` | optional helpers for `URLSearchParams` (merge, sync, compare, sort), not needed by the library | -     |
-| `core/*.js`                    | the same three files transpiled, GENERATED - never edit them                                   | -     |
-| `react/useQueryParams.ts`      | React hook: subscribes the component to the url, no router needed                              | react |
+| File                      | What it is                                                            | Needs |
+| ------------------------- | --------------------------------------------------------------------- | ----- |
+| `core/queryParams.ts`     | pure logic: config -> `decode`, `diff`, `apply`, `separate`, `remove` | -     |
+| `core/locationStore.ts`   | browser binding without a framework: read / write / subscribe         | -     |
+| `core/*.js`               | the same two files transpiled, GENERATED - never edit them            | -     |
+| `react/useQueryParams.ts` | React hook: subscribes the component to the url, no router needed     | react |
 
 Which files for which project:
 
@@ -49,20 +48,20 @@ The `.ts` files import each other with the `.ts` extension. TypeScript needs
 {
   text: {
     default: "",                      // used when the key is not in the url; defines the type of the param
-    getParam: "t",                    // key in the url - as short as possible (falls back to the name "text")
+    key: "t",                    // key in the url - as short as possible (falls back to the name "text")
     encode: (value) => value,         // value -> string for the url
     decode: (value) => value,         // string from the url -> value
   },
   page: {
     default: 1,
-    getParam: "p",
+    key: "p",
     history: "push",                  // optional: the back button of the browser undoes a change of this param
     encode: (value) => String(value),
     decode: (value) => Number(value),
   },
   tags: {
     default: [] as string[],          // cast the default when the type cannot be inferred from the literal
-    getParam: "g",
+    key: "g",
     // list as comma separated values: ?g=red,green  (when a value can't contain a comma)
     encode: (value) => value.join(","),
     decode: (value) => value.split(",").filter(Boolean),
@@ -72,7 +71,7 @@ The `.ts` files import each other with the `.ts` extension. TypeScript needs
   },
   open: {
     default: false,
-    getParam: "o",
+    key: "o",
     encode: (value) => (value ? "1" : "0"),
     decode: (value) => value === "1",
   },
@@ -81,7 +80,7 @@ The `.ts` files import each other with the `.ts` extension. TypeScript needs
 
 Recommendations for the config:
 
-- **Use the shortest possible keys in the url** (`getParam: "t"`, not `"text"` or `"searchText"`):
+- **Use the shortest possible keys in the url** (`key: "t"`, not `"text"` or `"searchText"`):
   one or two characters. Urls have limited length, repeated components multiply every key
   (`t-1`, `t-2`...), and a short url is easier to read and share. The long, descriptive name stays
   in the code (`params.text`, `setParam("text", ...)`), only the url gets the short one.
@@ -91,6 +90,53 @@ Recommendations for the config:
   (nested objects, values which may contain a comma): it works, but the url is ugly.
 - **Validate in `decode`**: the url is user input. Accept only known options, and for anything else
   return the default or simply throw: when `decode` throws, the library uses the default of that param.
+
+### A list of values: one key, one value
+
+The library keeps **one value per key**. The form with a repeated key (`?g=red&g=green`, what an html
+`<form>` produces for a multiple select or checkboxes with the same name) is not used: of such a url
+only the first value of a key of the config is read, and the first write replaces all of them with
+one. Keys which are not in the config are never touched, repeated or not.
+
+Put a list into one value instead. From the shortest and most readable to the most general:
+
+```ts
+// 1. comma separated - simple values which can't contain a comma: ids, enums, numbers.   ?g=red,green
+tags: {
+  default: [] as string[],
+  key: "g",
+  encode: (value) => value.join(","),
+  decode: (value) => value.split(",").filter(Boolean),
+},
+
+// 2. another separator when a comma can appear in a value (pick one which can't).         ?g=a,b~c
+encode: (value) => value.join("~"),
+decode: (value) => value.split("~").filter(Boolean),
+
+// 3. JSON - any content, nested structures. Works, the url is ugly.                       ?g=%5B%22red%22,%22green%22%5D
+encode: (value) => JSON.stringify(value),
+decode: (value) => JSON.parse(value),
+
+// 4. a lot of data: compressed, see the next section
+```
+
+For numbers add the conversion: `decode: (value) => value.split(",").map(Number).filter(Number.isFinite)`.
+
+When urls with repeated keys already exist (old links, a plain html form submitting to the page),
+convert them once when the page starts, before anything reads the state:
+
+```ts
+import { navigate } from "./queryparams/core/locationStore.ts";
+
+const search = new URLSearchParams(window.location.search);
+const all = search.getAll("g"); // ["red", "green"]
+
+if (all.length > 1) {
+  navigate(qp.apply(search, { tags: all })); // ?g=red&g=green  ->  ?g=red,green
+}
+```
+
+In React get `qp` from the factory: `const { useQueryParams, qp } = createUseQueryParams(config)`.
 
 ### A lot of data in one field: compress it with lz-string
 
@@ -109,7 +155,7 @@ const emptyFilters: Filters = { tags: [], ranges: [], note: "" };
 const config = {
   filters: {
     default: emptyFilters,
-    getParam: "f",
+    key: "f",
     // JSON -> compressed string made of characters safe for the url
     encode: (value: Filters) => LZString.compressToEncodedURIComponent(JSON.stringify(value)),
     decode: (value: string): Filters => {
@@ -170,12 +216,12 @@ Behaviour you can rely on:
 <input type="checkbox" id="open" />
 
 <script type="module">
-  import createQueryParams from "./queryparams/core/queryParams.js";
-  import createLocationStore from "./queryparams/core/locationStore.js";
+  import { createQueryParams } from "./queryparams/core/queryParams.js";
+  import { createLocationStore } from "./queryparams/core/locationStore.js";
 
   const qp = createQueryParams({
-    text: { default: "", getParam: "t", encode: (v) => v, decode: (v) => v },
-    open: { default: false, getParam: "o", encode: (v) => (v ? "1" : "0"), decode: (v) => v === "1" },
+    text: { default: "", key: "t", encode: (v) => v, decode: (v) => v },
+    open: { default: false, key: "o", encode: (v) => (v ? "1" : "0"), decode: (v) => v === "1" },
   });
 
   // reads window.location.search, writes with history.replaceState
@@ -230,8 +276,8 @@ import { createUseQueryParams } from "./queryparams/react/useQueryParams.ts";
 
 // OUTSIDE of the component - the factory creates the hook once
 const { useQueryParams } = createUseQueryParams({
-  text: { default: "", getParam: "t", encode: (value) => value, decode: (value) => value },
-  open: { default: false, getParam: "o", encode: (value) => (value ? "1" : "0"), decode: (value) => value === "1" },
+  text: { default: "", key: "t", encode: (value) => value, decode: (value) => value },
+  open: { default: false, key: "o", encode: (value) => (value ? "1" : "0"), decode: (value) => value === "1" },
 });
 
 export default function Filters() {
@@ -281,8 +327,8 @@ the instance, and TypeScript requires it.
 ```tsx
 const { useQueryParams } = createUseQueryParams(
   {
-    text: { default: "", getParam: "t", encode: (value) => value, decode: (value) => value },
-    open: { default: false, getParam: "o", encode: (value) => (value ? "1" : "0"), decode: (value) => value === "1" },
+    text: { default: "", key: "t", encode: (value) => value, decode: (value) => value },
+    open: { default: false, key: "o", encode: (value) => (value ? "1" : "0"), decode: (value) => value === "1" },
   },
   (key, i: number) => `${key}-${i}`, // url keys: t-1, o-1, t-2, o-2 ...
 );
@@ -316,7 +362,7 @@ default would disappear. Keep the list in its own param:
 const { useQueryParams: useList } = createUseQueryParams({
   ids: {
     default: [] as number[],
-    getParam: "l",
+    key: "l",
     encode: (value) => value.join(","),
     decode: (value) => value.split(",").map(Number).filter(Number.isInteger),
   },
@@ -375,12 +421,12 @@ const requestLocation = createMemoryLocation(new URL(request.url).search);
 is a full url, a path with query, `"?a=b"`, `"a=b"` or `URLSearchParams`.
 
 ```ts
-import createQueryParams from "./queryparams/core/queryParams.ts";
+import { createQueryParams } from "./queryparams/core/queryParams.ts";
 
 const qp = createQueryParams(
   {
-    text: { default: "", getParam: "t", encode: (v) => v, decode: (v) => v },
-    open: { default: false, getParam: "o", encode: (v) => (v ? "1" : "0"), decode: (v) => v === "1" },
+    text: { default: "", key: "t", encode: (v) => v, decode: (v) => v },
+    open: { default: false, key: "o", encode: (v) => (v ? "1" : "0"), decode: (v) => v === "1" },
   },
   (key, i: number) => `${key}-${i}`, // optional. With it the index is the required last argument below
 );
@@ -400,12 +446,11 @@ qp.remove("?t-1=abc&x=1", 1); //                 x=1                 (everything
 const href = `/list?${qp.apply("", { text: "abc", open: true }, 1)}`; // /list?t-1=abc&o-1=1
 ```
 
-`core/toolsURLSearchParams.ts` has general helpers for `URLSearchParams` (merge, sync, compare,
-sort), see the comments in the file.
-
 ## 6. Do not
 
 - Do not edit `core/*.js`. They are generated from the `.ts` files next to them.
+- Do not use default imports (`import createQueryParams from ...`). Everything in the library is a named
+  export: `import { createQueryParams } from ...`.
 - Do not call the factories (`createUseQueryParams`, `createQueryParams`)
   inside a React component. Call them once at module level.
 - Do not copy `params` into `useState`. The url is the state; a copy gets out of sync.
@@ -417,6 +462,8 @@ sort), see the comments in the file.
 - Do not call `setParam` several times in a row for one user action. Use `setParams({...})`:
   one url change, one render.
 - Do not trust the input of `decode`: the url is user input. Validate; throwing is fine (the default is used).
-- Do not use long descriptive keys in the url (`getParam: "selectedCategories"`). One or two characters.
+- Do not use long descriptive keys in the url (`key: "selectedCategories"`). One or two characters.
+- Do not rely on repeated keys (`?g=red&g=green`) for the params of the config: one key holds one value.
+  A list goes into one value (`?g=red,green`).
 - Do not store secrets or large data in the url.
-- Do not use two configs with the same url keys on one page. Use different `getParam` values or a key function.
+- Do not use two configs with the same url keys on one page. Use different `key` values or a key function.

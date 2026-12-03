@@ -22,7 +22,7 @@ export default function lzConfig(LZString: LZ) {
     // simple field stays readable: ?l=python
     lang: {
       default: defaultLanguage as Language,
-      getParam: "l",
+      key: "l",
       // choosing another language is a step: the back button of the browser returns to the previous one.
       // (typing in the editor replaces the current entry of the history - "code" has no history: "push")
       history: "push" as const,
@@ -34,7 +34,7 @@ export default function lzConfig(LZString: LZ) {
     // (percent encoded source code is about 3 times longer).
     code: {
       default: "",
-      getParam: "c",
+      key: "c",
       encode: (value: string) => LZString.compressToEncodedURIComponent(value),
       // the url is user input: damaged value gives null / "" - fall back to empty editor
       decode: (value: string) => LZString.decompressFromEncodedURIComponent(value) || "",

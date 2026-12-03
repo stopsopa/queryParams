@@ -26,14 +26,14 @@ function createQueryParams(config, keyFn, options = {}) {
   const names = Object.keys(config);
   const usedBy = /* @__PURE__ */ new Map();
   for (const name of names) {
-    const key = config[name].getParam ?? name;
+    const key = config[name].key ?? name;
     if (key === "") {
-      throw new Error(`queryParams: param "${name}" has an empty getParam - the key in the url can't be empty`);
+      throw new Error(`queryParams: param "${name}" has an empty "key" - the key in the url can't be empty`);
     }
     const other = usedBy.get(key);
     if (other !== void 0) {
       throw new Error(
-        `queryParams: params "${other}" and "${name}" use the same key in the url: "${key}" - give them different getParam`
+        `queryParams: params "${other}" and "${name}" use the same key in the url: "${key}" - give them different "key"`
       );
     }
     usedBy.set(key, name);
@@ -43,7 +43,7 @@ function createQueryParams(config, keyFn, options = {}) {
     encodedDefault[name] = config[name].encode(config[name].default);
   }
   function urlKey(name, ctx) {
-    const base = config[name].getParam ?? name;
+    const base = config[name].key ?? name;
     return keyFn ? keyFn(base, ctx) : base;
   }
   function urlKeys(ctx) {
@@ -168,7 +168,7 @@ function createQueryParams(config, keyFn, options = {}) {
 }
 export {
   ReadableURLSearchParams,
-  createQueryParams as default,
+  createQueryParams,
   extractSearchParams,
   stringifySearchParams
 };
