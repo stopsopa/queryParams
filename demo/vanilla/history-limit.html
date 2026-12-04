@@ -116,7 +116,6 @@
           <p>The params are defined as usual. A change refused by the browser is lost.</p>
           <div class="qp-item">
             <form class="gcp-css qp-form" data-demo="normal">
-              <h2>Automatic test</h2>
               <div class="input-wrapper">
                 <select id="rate-normal" data-testid="rate">
                   <option value=""></option>
@@ -127,14 +126,13 @@
                   <option value="50">50 calls of setParam per second</option>
                   <option value="100">100 calls of setParam per second</option>
                 </select>
-                <label for="rate-normal">Speed</label>
+                <label for="rate-normal">Automatic test: speed</label>
               </div>
               <div class="qp-toolbar">
                 <button type="button" data-testid="auto-start">Start</button>
                 <button type="button" class="secondary" data-testid="auto-stop">Stop</button>
               </div>
 
-              <h2>By hand</h2>
               <div class="input-wrapper">
                 <!-- rows = the smallest height. It grows with its content: textareaResize.js, see data-textareaautoresize -->
                 <textarea
@@ -144,7 +142,7 @@
                   data-testid="text"
                   data-textareaautoresize="history-limit-text-normal"
                 ></textarea>
-                <label for="text-normal">Type fast, or hold a key down</label>
+                <label for="text-normal">By hand: type fast, or hold a key down</label>
                 <div class="helper-text">every character is one call of setParam (?t=...)</div>
               </div>
             </form>
@@ -173,7 +171,6 @@
           </p>
           <div class="qp-item">
             <form class="gcp-css qp-form" data-demo="fast">
-              <h2>Automatic test</h2>
               <div class="input-wrapper">
                 <select id="rate-fast" data-testid="rate">
                   <option value=""></option>
@@ -184,14 +181,13 @@
                   <option value="50">50 calls of setParam per second</option>
                   <option value="100">100 calls of setParam per second</option>
                 </select>
-                <label for="rate-fast">Speed</label>
+                <label for="rate-fast">Automatic test: speed</label>
               </div>
               <div class="qp-toolbar">
                 <button type="button" data-testid="auto-start">Start</button>
                 <button type="button" class="secondary" data-testid="auto-stop">Stop</button>
               </div>
 
-              <h2>By hand</h2>
               <div class="input-wrapper">
                 <!-- rows = the smallest height. It grows with its content: textareaResize.js, see data-textareaautoresize -->
                 <textarea
@@ -201,7 +197,7 @@
                   data-testid="text"
                   data-textareaautoresize="history-limit-text-fast"
                 ></textarea>
-                <label for="text-fast">Type fast, or hold a key down</label>
+                <label for="text-fast">By hand: type fast, or hold a key down</label>
                 <div class="helper-text">every character is one call of setParam (?f=...)</div>
               </div>
             </form>

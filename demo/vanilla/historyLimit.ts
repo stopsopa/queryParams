@@ -24,6 +24,15 @@ export const historyLimitConfig = {
     decode: (value: string) => (value === "1" || value === "2" ? Number(value) : 0),
   },
 
+  // which tab next to the form is open, in both demos: 0 = numbers, 1 = declaration.
+  // In the url, so the link to the other flavour of the page opens the same one.
+  view: {
+    default: 0,
+    key: "v",
+    encode: (value: number) => String(value),
+    decode: (value: string) => (value === "1" ? 1 : 0),
+  },
+
   // ── tab 2: as usual ──
   // the textarea: every keystroke is one change of the url
   text: { default: "", key: "t", encode: (value: string) => value, decode: (value: string) => value },

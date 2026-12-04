@@ -349,7 +349,8 @@ other flavour of the same demo carrying the current query string, and `source`.
 - **Null and reset demo** (`demo/*/null-reset.html`): `null` given to a setter means "back to the default",
   so `null` can't be chosen as a value. Three tabs with the same "Priority" filter: the problem, the
   solution with a value of its own, the solution with `null` as the default; a box under each says whether
-  the state is what was chosen. The open tab is kept in the url with `history: "push"`.
+  the state is what was chosen. One row of four tabs (the explanation, then the three
+  steps), the open one kept in the url (`?tab=2`) with `history: "push"`.
   Tabs: [vanilla-tabs](https://github.com/stopsopa/tabs) copied to `demo/tabs/` (css + esm js for the native JS
   page, `Tabs.tsx` for React). Shared config and texts: `demo/vanilla/nullReset.ts`.
 

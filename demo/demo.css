@@ -47,6 +47,10 @@ body {
   align-items: center;
   gap: 12px;
 }
+/* buttons between two fields of a form: the same distance as between the fields */
+.qp-form .qp-toolbar:not(:last-child) {
+  margin-bottom: 19px;
+}
 .qp-home {
   max-width: 760px;
 }
@@ -90,8 +94,15 @@ alert-box ol {
 [data-vanilla-tabs] {
   margin-top: 20px;
 }
-[data-vanilla-tabs] [data-tabs] > div {
-  padding: 0 16px;
+/* two editors one under the other, each with a small heading */
+.qp-stack h2 {
+  font-size: 14px;
+  font-weight: 500;
+  margin: 0 0 6px 0;
+}
+.qp-stack ace-editor {
+  display: block;
+  margin-bottom: 16px;
 }
 /* LZ-String demo: language select next to the numbers, editor below */
 .qp-lz {

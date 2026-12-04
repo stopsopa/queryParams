@@ -3,7 +3,7 @@ import { useState, useSyncExternalStore } from "react";
 import githubSourceUrl from "./githubSourceUrl.ts";
 import UrlBar from "./UrlBar.tsx";
 
-import { createUseQueryParams } from "../../queryparams/react/useQueryParams.ts";
+import { createUseQueryParams, useLocationSearch } from "../../queryparams/react/useQueryParams.ts";
 
 // tabs: https://github.com/stopsopa/tabs (copied to demo/tabs)
 import { Tabs, Tab } from "../tabs/Tabs.tsx";
@@ -65,7 +65,6 @@ function Demo({ mode }: { mode: Mode }) {
       <p>{intro[mode]}</p>
       <div className="qp-item">
         <form className="gcp-css qp-form" onSubmit={(e) => e.preventDefault()}>
-          <h2>Automatic test</h2>
           <div className="input-wrapper">
             <select
               id={`rate-${mode}`}
@@ -80,7 +79,7 @@ function Demo({ mode }: { mode: Mode }) {
                 </option>
               ))}
             </select>
-            <label htmlFor={`rate-${mode}`}>Speed</label>
+            <label htmlFor={`rate-${mode}`}>Automatic test: speed</label>
           </div>
           <div className="qp-toolbar">
             <button
@@ -95,7 +94,6 @@ function Demo({ mode }: { mode: Mode }) {
             </button>
           </div>
 
-          <h2>By hand</h2>
           <div className="input-wrapper">
             {/*
               A controlled field, the usual way in React: it shows what the state says.
@@ -119,13 +117,14 @@ function Demo({ mode }: { mode: Mode }) {
                 queueMicrotask(() => setField(element.value));
               }}
             ></textarea>
-            <label htmlFor={`text-${mode}`}>Type fast, or hold a key down</label>
+            <label htmlFor={`text-${mode}`}>By hand: type fast, or hold a key down</label>
             <div className="helper-text">every character is one call of setParam (?{names.textKey}=...)</div>
           </div>
         </form>
 
         {/* nested tabs: the numbers / the code behind this tab */}
-        <Tabs className="qp-dump">
+        {/* which one is open is in the url too (?v=1): the other flavour of the page opens the same one */}
+        <Tabs className="qp-dump" index={params.view} onChange={(index) => setParam("view", index)}>
           <Tab label={<span data-testid="numbers-tab">numbers</span>}>
             <ace-editor
               lang="json"
@@ -151,6 +150,9 @@ function Demo({ mode }: { mode: Mode }) {
 export default function HistoryLimit() {
   const { params, setParam } = useQueryParams();
 
+  // whole query string, for the link to the other flavour of this page: the same tabs (and texts) there
+  const search = useLocationSearch();
+
   return (
     <div>
       <UrlBar />
@@ -163,11 +165,7 @@ export default function HistoryLimit() {
         <a href="../../" className="gcp-css secondary">
           up ..
         </a>
-        <a
-          href={`../vanilla/history-limit.html?tab=${params.tab}`}
-          className="gcp-css secondary"
-          data-testid="other-flavour"
-        >
+        <a href={`../vanilla/history-limit.html${search}`} className="gcp-css secondary" data-testid="other-flavour">
           the same in native JS
         </a>
         <a

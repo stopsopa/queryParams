@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 
-import { flavours, expectQuery, editorValue } from "./lib.ts";
+import { flavours, other, expectQuery, editorValue } from "./lib.ts";
 
 /**
  * The page exists to be opened in Safari by a human (see the boxes in its first tab).
@@ -91,7 +91,18 @@ for (const flavour of flavours) {
         expect(code).toContain(`key: "${text}"`);
         expect(code.includes("fastChanging: true")).toBe(mode === "fast");
 
-        // a nested tab does not change the tab of the page kept in the url
+        // the nested tab is in the url too, next to the tab of the page
+        await expectQuery(page, { tab, v: "1" });
+
+        // so the other flavour opens the same tabs
+        await page.getByTestId("other-flavour").click();
+        await expect(page).toHaveURL(new RegExp(`/demo/${other(flavour)}/history-limit\\.html\\?tab=${tab}&v=1`));
+        await expect(demo(page).getByTestId("declaration")).toBeVisible();
+        expect(await editorValue(demo(page).getByTestId("declaration"))).toContain(
+          other(flavour) === "react" ? "createUseQueryParams({" : "createLocationStore(qp)",
+        );
+
+        await demo(page).getByTestId("numbers-tab").click();
         await expectQuery(page, { tab });
       });
     }

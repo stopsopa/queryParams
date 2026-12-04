@@ -96,19 +96,27 @@ const renders = modes.map(bind);
 
 const tabs = document.querySelector<HTMLElement>("#tabs")!;
 
+// nested tabs "numbers / declaration", one in each demo
+const views: Element[] = Array.from(tabs.querySelectorAll("[data-vanilla-tabs]"));
+
 // user opened a tab -> url
 tabs.addEventListener("vanilla-tabs:change", (event) => {
   const { parent, index } = (event as CustomEvent<{ parent: Element; index: number }>).detail;
   if (parent === tabs) {
     store.setParam("tab", index);
+  } else if (views.includes(parent)) {
+    // one of the nested tabs (numbers / declaration): the same one is opened in both demos
+    store.setParam("view", index);
   }
 });
 
 function render() {
   // url -> tab (page load, back / forward)
   vanillaTabs.activeByIndex(tabs, store.getParams().tab);
+  views.forEach((view) => vanillaTabs.activeByIndex(view, store.getParams().view));
   renders.forEach((each) => each());
-  otherFlavour.href = `../react/history-limit.html?tab=${store.getParams().tab}`;
+  // the same tabs (and texts) in the other flavour
+  otherFlavour.href = `../react/history-limit.html${window.location.search}`;
 }
 
 store.subscribe(render);

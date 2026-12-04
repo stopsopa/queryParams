@@ -2,9 +2,9 @@ import { createQueryParams } from "../../queryparams/core/queryParams.ts";
 import { createLocationStore } from "../../queryparams/core/locationStore.ts";
 
 import githubSourceUrl from "./githubSourceUrl.ts";
-import { code, intro, nullResetConfig, verdict } from "./nullReset.ts";
+import { code, dump, nullResetConfig, verdict } from "./nullReset.ts";
 
-import type { NamedPriority, NullablePriority } from "./nullReset.ts";
+import type { Name, NamedPriority, NullablePriority } from "./nullReset.ts";
 
 // vanilla-tabs is loaded in null-reset.html (window.vanillaTabs)
 declare const vanillaTabs: { activeByIndex: (element: Element, index: number) => void };
@@ -16,8 +16,6 @@ declare const vanillaTabs: { activeByIndex: (element: Element, index: number) =>
 const qp = createQueryParams(nullResetConfig);
 
 const store = createLocationStore(qp);
-
-type Name = "problem" | "ownValue" | "nullDefault";
 
 document.querySelector<HTMLAnchorElement>('[data-testid="source"]')!.href =
   githubSourceUrl("demo/vanilla/null-reset.ts");
@@ -33,8 +31,8 @@ function bind(name: Name) {
   const form = document.querySelector<HTMLFormElement>(`[data-picker="${name}"]`)!;
   const radios = Array.from(form.querySelectorAll<HTMLInputElement>('input[type="radio"]'));
   const box = form.querySelector<HTMLElement>("alert-box")!;
+  const data = document.querySelector<HTMLElement & { value: string }>(`[data-testid="${name}-dump"]`)!; // read only <ace-editor>
 
-  document.querySelector<HTMLElement>(`[data-intro="${name}"]`)!.textContent = intro[name];
   document.querySelector<HTMLElement & { value: string }>(`[data-code="${name}"]`)!.value = code[name];
 
   form.addEventListener("submit", (event) => event.preventDefault());
@@ -59,13 +57,17 @@ function bind(name: Name) {
   function render() {
     const state = store.getParams()[name];
 
-    // state -> radios. This is what puts the selection back to "high" in the first tab.
+    // state -> radios. This is what puts the selection back to "high" in the tab with the problem.
     radios.forEach((radio) => (radio.checked = fromRadio(radio.value) === state));
 
     const result = verdict(asked[name], state);
     box.setAttribute("type", result.ok ? "tip" : "caution");
     box.setAttribute("alert", result.title);
     box.textContent = result.text;
+
+    // raw data of the component as json: the last call, what is in the url, what the state is
+    const inUrl = store.getSearchParams().get(qp.urlKey(name));
+    data.value = JSON.stringify(dump(name, asked[name], state, inUrl), null, 2);
   }
 
   return render;

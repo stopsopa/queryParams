@@ -18,21 +18,22 @@ const nullable = {
 };
 
 export const nullResetConfig = {
-  // which tab of the page is open. history: "push" - the back button of the browser returns to the previous tab
+  // which tab of the page is open: 0 = the explanation, 1 = the problem, 2 and 3 = the two solutions.
+  // history: "push" - the back button of the browser returns to the previous tab
   tab: {
     default: 0,
     key: "tab",
     history: "push" as const,
     encode: (value: number) => String(value),
-    decode: (value: string) => (["0", "1", "2"].includes(value) ? Number(value) : 0),
+    decode: (value: string) => (["1", "2", "3"].includes(value) ? Number(value) : 0),
   },
 
-  // TAB 1 - THE PROBLEM
+  // TAB 2 - THE PROBLEM
   // null is one of the values, and the default is something else.
   // setParam("problem", null) can't mean "choose null": for the library null means "back to the default".
   problem: { default: "high" as NullablePriority, key: "a", ...nullable },
 
-  // TAB 2 - SOLUTION: a value of your own instead of null
+  // TAB 3 - SOLUTION: a value of your own instead of null
   ownValue: {
     default: "high" as NamedPriority,
     key: "b",
@@ -40,7 +41,7 @@ export const nullResetConfig = {
     decode: (value: string): NamedPriority => (value === "low" || value === "none" ? value : "high"),
   },
 
-  // TAB 3 - SOLUTION: null is the default
+  // TAB 4 - SOLUTION: null is the default
   // "back to the default" and "choose null" are then the same thing
   nullDefault: { default: null as NullablePriority, key: "c", ...nullable },
 };
@@ -77,6 +78,30 @@ export function verdict(asked: unknown, state: unknown) {
     ok: false,
     title: "Not what you chose",
     text: `You chose ${show(asked)} but the state is ${show(state)}: the library took null as "back to the default".`,
+  };
+}
+
+export type Name = "problem" | "ownValue" | "nullDefault";
+
+/**
+ * Raw data of one filter, shown on the page as json next to the code - everything needed to see
+ * what happened, without reading the url:
+ *   asked     what the last click gave to setParam(). undefined: nothing was clicked yet
+ *   state     params.priority, what the library says now
+ *   inUrl     raw value of the key in the url, null: the key is not there
+ */
+export function dump(name: Name, asked: unknown, state: unknown, inUrl: string | null) {
+  const { key, default: byDefault } = nullResetConfig[name];
+  return {
+    "1. the last call": asked === undefined ? "none yet" : `setParam("priority", ${show(asked)})`,
+    "2. in the url after it": inUrl === null ? `the key "${key}" is not in the url` : `${key}=${inUrl}`,
+    "3. the state after it": { "params.priority": state },
+    "is the state what was asked for": asked === undefined ? "nothing was asked yet" : asked === state ? "YES" : "NO",
+    "about this param": {
+      "key in the url": key,
+      default: byDefault,
+      "is the state the default now": state === byDefault,
+    },
   };
 }
 
@@ -128,12 +153,4 @@ setParam("priority", null);       // key removed, params.priority === null
 // "choose null" and "back to the default" are the same thing here,
 // so null works. (A default is never written to the url: there is no ?c=none.)
 `,
-};
-
-export const intro = {
-  problem:
-    'Here "no priority" is null in the code and the default is "high". Choose "low", then choose "no priority" and watch what is selected.',
-  ownValue:
-    'The same filter, but "no priority" is a value of its own: "none". Nothing is null, so every choice is just a value. null is still there for what it is good at: the reset button.',
-  nullDefault: 'The same filter with null, but here "no priority" is the default. Choose "high", then "no priority".',
 };
