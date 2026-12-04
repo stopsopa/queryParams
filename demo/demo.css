@@ -82,6 +82,17 @@ body {
 .qp-url button {
   flex: none;
 }
+alert-box p,
+alert-box ul,
+alert-box ol {
+  margin: 0 0 8px 0;
+}
+[data-vanilla-tabs] {
+  margin-top: 20px;
+}
+[data-vanilla-tabs] [data-tabs] > div {
+  padding: 0 16px;
+}
 /* LZ-String demo: language select next to the numbers, editor below */
 .qp-lz {
   display: flex;

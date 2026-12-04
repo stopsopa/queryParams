@@ -8,7 +8,7 @@ function notify() {
 }
 function navigate(search, history = "replace") {
   const query = (typeof search === "string" ? search : stringifySearchParams(search)).replace(/^\?/, "");
-  writeUrl(window.location.pathname + (query ? `?${query}` : "") + window.location.hash, history);
+  return writeUrl(window.location.pathname + (query ? `?${query}` : "") + window.location.hash, history);
 }
 function onLocationChange(listener) {
   if (!hasWindow()) {
@@ -35,13 +35,32 @@ function onLocationChange(listener) {
     navigation?.removeEventListener("currententrychange", once);
   };
 }
+const refusedListeners = /* @__PURE__ */ new Set();
+let refusedWarned = false;
+function onWriteRefused(listener) {
+  refusedListeners.add(listener);
+  return () => refusedListeners.delete(listener);
+}
 function writeUrl(url, history) {
-  if (history === "push") {
-    window.history.pushState(window.history.state, "", url);
-  } else {
-    window.history.replaceState(window.history.state, "", url);
+  try {
+    if (history === "push") {
+      window.history.pushState(window.history.state, "", url);
+    } else {
+      window.history.replaceState(window.history.state, "", url);
+    }
+  } catch (error) {
+    refusedListeners.forEach((listener) => listener(error, url));
+    if (!refusedWarned) {
+      refusedWarned = true;
+      console.warn(
+        "queryparams: the browser refused to change the url (too many changes in a short time?) - this and following writes are lost until it accepts them again. See onWriteRefused() in core/locationStore.ts.",
+        error
+      );
+    }
+    return false;
   }
   notify();
+  return true;
 }
 const browserLocation = {
   getSearch: currentSearch,
@@ -161,5 +180,6 @@ export {
   createMemoryLocation,
   navigate,
   notify,
-  onLocationChange
+  onLocationChange,
+  onWriteRefused
 };

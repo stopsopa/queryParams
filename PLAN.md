@@ -57,7 +57,8 @@ queryparams/
   core/                         framework-free, no React, no DOM beyond URLSearchParams / history
     queryParams.ts              pure logic: config -> urlKey(s), separate, decode, diff, apply; extractSearchParams
     locationStore.ts            browser binding: store (get / set / subscribe / remove), navigate, notify, onLocationChange
-    *.js                        the three files above transpiled by esbuild - GENERATED and COMMITTED
+    *.js                        the two files above transpiled by esbuild - GENERATED and COMMITTED
+    *.d.ts                      types of the .js files (TypeScript compiler) - GENERATED and COMMITTED
   react/
     useQueryParams.ts           the React hook: subscribes a component to the url (useSyncExternalStore over the store)
 ```
@@ -225,6 +226,9 @@ opens in the matching native JS demo with the same state and the other way round
   allowed by `allowImportingTsExtensions`). esbuild without bundling does not rewrite specifiers,
   so the script rewrites relative `./x.ts` to `./x.js` in the output.
 - Core files stay within erasable TypeScript syntax (`erasableSyntaxOnly`).
+- For `queryparams/core` the same script also generates `x.d.ts` next to `x.js` (TypeScript compiler,
+  in memory), so a project using the `.js` files gets the types. `tests/declarations.test.ts` typechecks
+  a JavaScript file against only the `.js` + `.d.ts` files.
 - `pnpm transpile` (once), `pnpm transpile:watch`, `pnpm transpile:check` (CI: fail if stale).
 - In git: `queryparams/core/*.js` committed, `demo/vanilla/*.js` gitignored.
 
@@ -326,6 +330,20 @@ other flavour of the same demo carrying the current query string, and `source`.
   - Presets: `reset`, `fibonacci in TypeScript`, `fibonacci in Python`. Their `href` is precomputed from
     `demo/snippets/fibonacci.*.txt` with `scripts/precomputeUrl.ts` (code on stdin, `--lang`, optional `--url`;
     also `xx "precompute url"`). A Playwright test fails when the hrefs and the snippets drift apart.
+
+- **History limit demo** (`demo/*/history-limit.html`): shows the limit of Safari (100 changes of the url in
+  10 seconds). An automatic test changes the url N times a second until the browser refuses and measures
+  when it accepts again; a field to type into; counters (typed / in the field / in the url / refused).
+  Meant to be opened in Safari by a human. Shared logic: `demo/vanilla/historyLimit.ts`.
+- **Null and reset demo** (`demo/*/null-reset.html`): `null` given to a setter means "back to the default",
+  so `null` can't be chosen as a value. Three tabs with the same "Priority" filter: the problem, the
+  solution with a value of its own, the solution with `null` as the default; a box under each says whether
+  the state is what was chosen. The open tab is kept in the url with `history: "push"`.
+  Tabs: [vanilla-tabs](https://github.com/stopsopa/tabs) copied to `demo/tabs/` (css + esm js for the native JS
+  page, `Tabs.tsx` for React). Shared config and texts: `demo/vanilla/nullReset.ts`.
+
+Both pages explain themselves on the top with two `<alert-box>` elements (web component from a cdn): the
+problem, and the steps to follow.
 
 All dumps of the state in the demos are read only `<ace-editor lang="json">` (web component from a cdn,
 loaded in the `<head>` of every demo page); only the url bar at the top is a `<pre>` (it wraps long urls, no scrollbar).

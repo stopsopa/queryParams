@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="../../favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>History limit demo (native JS)</title>
+    <link rel="stylesheet" href="../../gcp-css.css" />
+    <link rel="stylesheet" href="../tabs/vanilla-tabs.css" />
+    <link rel="stylesheet" href="../demo.css" />
+    <!-- <ace-editor> web component, Ace itself is loaded by it from data-main-ace -->
+    <script
+      type="module"
+      src="https://stopsopa.github.io/ace-editor-webcomponent/ace-web-component.js"
+      data-main-ace="https://cdnjs.cloudflare.com/ajax/libs/ace/1.43.3/ace.min.js"
+    ></script>
+    <!-- <alert-box> web component -->
+    <script src="https://stopsopa.github.io/alert-webcomponent/alert-box.js"></script>
+  </head>
+  <body>
+    <!--
+      No bundler, no framework: history-limit.js is history-limit.ts transpiled by esbuild (pnpm transpile)
+      and it imports the library from ../../queryparams/core/*.js as native ES modules.
+    -->
+    <div class="qp-url gcp-css">
+      <pre data-testid="url"></pre>
+      <button type="button" class="secondary" data-testid="copy">copy</button>
+    </div>
+    <nav class="qp-nav">
+      <h1>History limit demo</h1>
+      <span class="qp-flavour">native JS</span>
+      <a href="./history-limit.html" class="gcp-css" data-testid="off">reset</a>
+      <a href="../../" class="gcp-css secondary">up ..</a>
+      <a href="../react/history-limit.html" class="gcp-css secondary" data-testid="other-flavour">the same in React</a>
+      <a class="gcp-css secondary" target="_blank" data-testid="source">source</a>
+    </nav>
+
+    <!-- tabs: https://github.com/stopsopa/tabs - the open tab is kept in the url (?tab=1) by history-limit.ts -->
+    <div data-vanilla-tabs id="tabs">
+      <div data-buttons>
+        <span data-testid="tab-0">1. What is this about</span>
+        <span data-testid="tab-1">2. The demo</span>
+      </div>
+      <div data-tabs>
+        <div>
+          <alert-box type="warning" alert="The problem">
+            <p>
+              Browsers limit how often a page may change its url. <strong>Safari</strong> (and every browser on iPhone
+              and iPad, they all use the engine of Safari) allows <strong>100 changes in 10 seconds</strong>. Every
+              change above that is refused with
+              <code>SecurityError: Attempt to use history.replaceState() more than 100 times per 10 seconds</code>,
+              until the 10 seconds have passed.
+            </p>
+            <p>
+              This library keeps the state in the url and changes the url once for every change of a value, so once for
+              every typed character. Normal typing is slower than 10 characters per second and never gets there. A key
+              held down (about 30 per second), a slider, or code calling <code>setParam()</code> in a loop does.
+            </p>
+            <p>
+              The library catches the error, so nothing crashes. But the refused change is lost: the url keeps the
+              previous value. What that looks like depends on the flavour:
+            </p>
+            <ul>
+              <li>
+                <strong>React</strong>: the field shows what is in the url, so characters typed while the browser
+                refuses <strong>disappear from the field</strong>.
+              </li>
+              <li>
+                <strong>native JS</strong>: the field keeps the text, but <strong>the url stops following</strong>: a
+                reload or a copied link has the old text.
+              </li>
+            </ul>
+          </alert-box>
+
+          <alert-box type="important" alert="How to use this page">
+            <p>
+              Open it in <strong>Safari</strong> (or in any browser on an iPhone / iPad). In Chrome or Firefox on a
+              computer nothing bad should happen: use them to compare.
+            </p>
+            <ol>
+              <li>
+                <strong>Automatic test.</strong> Press "Start". The page calls <code>setParam("counter", n)</code> of
+                the library the chosen number of times a second (1, 2, 3 ...). It does not touch the url itself: the
+                library does, with one <code>history.replaceState()</code> for every call, the same way as for a typed
+                character. It goes on until Safari refuses. Expect the refusal at change number 101, after 100 divided
+                by the speed seconds (5 seconds at 20 a second), and the browser accepting again about 10 seconds after
+                the start. At 5 or 9 a second it should never refuse (the test gives up after 30 seconds).
+              </li>
+              <li>
+                <strong>By hand.</strong> Click into the text field and type as fast as you can, or simply hold one key
+                down for 5 seconds. Then compare the three numbers under "typing": characters typed, characters in the
+                field, characters in the url. When they differ, something was lost.
+              </li>
+              <li>
+                The first line of the numbers, "this page was loaded", tells a real reload of the page from the field
+                just being put back to the old text: a reload changes the time and the count.
+              </li>
+              <li>Look at "the browser refused to change the url" and "last error", and at the url bar on the top.</li>
+              <li>Do the same in the other flavour of this page (link above) and compare what gets lost.</li>
+            </ol>
+            <p>"reset" reloads the page without the text. A reload does not give a new allowance: wait 10 seconds.</p>
+          </alert-box>
+        </div>
+        <div>
+          <div class="qp-item">
+            <form class="gcp-css qp-form">
+              <h2>Automatic test</h2>
+              <div class="input-wrapper">
+                <select id="rate" data-testid="rate">
+                  <option value=""></option>
+                  <option value="5">5 changes of the url per second</option>
+                  <option value="9">9 changes of the url per second</option>
+                  <option value="12">12 changes of the url per second</option>
+                  <option value="20" selected>20 changes of the url per second</option>
+                  <option value="50">50 changes of the url per second</option>
+                  <option value="100">100 changes of the url per second</option>
+                </select>
+                <label for="rate">Speed</label>
+              </div>
+              <div class="qp-toolbar">
+                <button type="button" data-testid="auto-start">Start</button>
+                <button type="button" class="secondary" data-testid="auto-stop">Stop</button>
+              </div>
+
+              <h2>By hand</h2>
+              <div class="input-wrapper">
+                <!-- rows = the smallest height. It grows with its content: textareaResize.js, see data-textareaautoresize -->
+                <textarea
+                  id="text"
+                  placeholder=" "
+                  rows="5"
+                  data-testid="text"
+                  data-textareaautoresize="history-limit-text"
+                ></textarea>
+                <label for="text">Type fast, or hold a key down</label>
+                <div class="helper-text">every character is one change of the url (?t=...)</div>
+              </div>
+            </form>
+
+            <ace-editor class="qp-dump" lang="json" readonly data-testid="stats"></ace-editor>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- window.process.env generated from .env by scripts/preprocess.ts - has to be before the code of the page -->
+    <script src="../../preprocessed.js"></script>
+    <script type="module">
+      import "../tabs/vanilla-tabs.esm.js?vanilla-tabs-autoenable";
+    </script>
+    <script type="module" src="./textareaResize.js"></script>
+    <script type="module" src="./urlBar.js"></script>
+    <script type="module" src="./history-limit.js"></script>
+  </body>
+</html>

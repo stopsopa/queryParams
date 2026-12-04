@@ -1,6 +1,6 @@
 import type { DetailedHTMLProps, HTMLAttributes } from "react";
 
-// <ace-editor> web component (loaded in lz-string.html) as a JSX element
+// web components used in the demos (loaded in the html of each page) as JSX elements
 declare module "react" {
   namespace JSX {
     interface IntrinsicElements {
@@ -9,6 +9,10 @@ declare module "react" {
         readonly?: string;
         value?: string;
         "min-height-lines"?: string;
+      };
+      "alert-box": DetailedHTMLProps<HTMLAttributes<HTMLElement>, HTMLElement> & {
+        type?: "note" | "tip" | "important" | "warning" | "caution";
+        alert?: string;
       };
     }
   }

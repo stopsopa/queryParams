@@ -7,6 +7,10 @@ const links = {
   "vanilla-url-serialiser-mod": "UrlSerialiser Mod Demo",
   "react-lz-string": "LZ-String Demo",
   "vanilla-lz-string": "LZ-String Demo",
+  "react-history-limit": "History limit demo",
+  "vanilla-history-limit": "History limit demo",
+  "react-null-reset": "Null and reset demo",
+  "vanilla-null-reset": "Null and reset demo",
 };
 
 for (const [testid, title] of Object.entries(links)) {

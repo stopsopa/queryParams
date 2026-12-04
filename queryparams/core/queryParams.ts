@@ -19,6 +19,9 @@
  * qp.remove("?t-1=abc&x=1", 1);                      // URLSearchParams "x=1"  (governed keys removed)
  */
 
+/** Version of the library - the same as metadata.version in SKILL.md. To tell which version a copy is. */
+export const VERSION = "1.0.0";
+
 // ─── Types ───────────────────────────────────────────────────────────────────
 
 /**

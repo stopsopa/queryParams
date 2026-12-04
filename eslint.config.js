@@ -6,7 +6,18 @@ import tseslint from "typescript-eslint";
 import { defineConfig, globalIgnores } from "eslint/config";
 
 export default defineConfig([
-  globalIgnores(["dist", "xx.ts", "demo/vanilla/env.d.ts", "__linked", "playwright-report", "test-results"]),
+  globalIgnores([
+    "dist",
+    "xx.ts",
+    "demo/vanilla/env.d.ts",
+    "queryparams/core/*.d.ts",
+    "demo/tabs",
+    "demo/vanilla/textareaResize.ts",
+    "demo/vanilla/addCss.ts",
+    "__linked",
+    "playwright-report",
+    "test-results",
+  ]),
   {
     files: ["**/*.{ts,tsx}"],
     extends: [

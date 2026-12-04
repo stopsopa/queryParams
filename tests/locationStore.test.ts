@@ -9,6 +9,7 @@ import {
   navigate,
   notify,
   onLocationChange,
+  onWriteRefused,
 } from "../queryparams/core/locationStore.ts";
 
 /**
@@ -31,16 +32,28 @@ function fakeWindow(search = "", hash = "#h") {
   // urls of the entries of the history, the last one is the current one
   const entries = [location.href];
 
+  // like Safari: after "limit" calls every next one throws, until limit is raised again
+  const budget = { limit: Infinity, calls: 0 };
+  const spend = () => {
+    budget.calls += 1;
+    if (budget.calls > budget.limit) {
+      throw new Error("SecurityError: Attempt to use history.replaceState() more than 100 times per 10 seconds");
+    }
+  };
+
   const window = {
     location,
     entries,
+    budget,
     history: {
       state: null,
       replaceState: (_state: unknown, _title: string, url: string) => {
+        spend();
         update(url);
         entries[entries.length - 1] = location.href;
       },
       pushState: (_state: unknown, _title: string, url: string) => {
+        spend();
         update(url);
         entries.push(location.href);
       },
@@ -196,6 +209,50 @@ describe("locationStore", () => {
 
     store.remove();
     assert.strictEqual(window.entries.length, 4, "remove() replaces");
+  });
+
+  it("a write refused by the browser (Safari: more than 100 in 10 seconds) does not throw", () => {
+    const warn = console.warn;
+    const warnings: unknown[] = [];
+    console.warn = (...args: unknown[]) => warnings.push(args[0]);
+
+    try {
+      const store = createLocationStore(createQueryParams(config));
+      const refused: string[] = [];
+      const off = onWriteRefused((error, url) => refused.push(`${(error as Error).message.slice(0, 13)}|${url}`));
+      const calls: string[] = [];
+      store.subscribe((params) => calls.push(params.text));
+
+      window.budget.limit = 2;
+
+      store.setParam("text", "1");
+      store.setParam("text", "12");
+      assert.strictEqual(window.location.search, "?x=1&t=12");
+
+      // from now on the browser refuses
+      assert.doesNotThrow(() => store.setParam("text", "123"));
+      assert.doesNotThrow(() => store.setParam("text", "1234"));
+      assert.strictEqual(navigate("?t=direct"), false, "navigate() tells it by its result");
+
+      assert.strictEqual(window.location.search, "?x=1&t=12", "the url keeps the last accepted value");
+      assert.strictEqual(store.getParams().text, "12", "and so does the state");
+      assert.deepStrictEqual(calls, ["1", "12"], "nobody is notified about a write which did not happen");
+      assert.deepStrictEqual(refused, [
+        "SecurityError|/page?x=1&t=123#h",
+        "SecurityError|/page?x=1&t=1234#h",
+        "SecurityError|/page?t=direct#h",
+      ]);
+      assert.strictEqual(warnings.length, 1, "one warning in the console per page, not one per write");
+
+      // the browser accepts again
+      window.budget.limit = Infinity;
+      store.setParam("text", "works again");
+      assert.strictEqual(store.getParams().text, "works again");
+
+      off();
+    } finally {
+      console.warn = warn;
+    }
   });
 
   it("onLocationChange: once per change, also for popstate", () => {

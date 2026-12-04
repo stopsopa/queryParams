@@ -1,4 +1,5 @@
 // GENERATED from queryParams.ts by scripts/transpile.ts - do not edit, edit the .ts file
+const VERSION = "1.0.0";
 function extractSearchParams(input) {
   if (typeof input !== "string") {
     return new ReadableURLSearchParams(input);
@@ -168,6 +169,7 @@ function createQueryParams(config, keyFn, options = {}) {
 }
 export {
   ReadableURLSearchParams,
+  VERSION,
   createQueryParams,
   extractSearchParams,
   stringifySearchParams

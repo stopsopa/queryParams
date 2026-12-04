@@ -24,5 +24,7 @@ function copy(relative: string, filter: (name: string) => boolean = () => true) 
 
 copy("queryparams");
 copy("demo/vanilla", (name) => name.endsWith(".html") || name.endsWith(".js"));
+// tabs of the "Null and reset demo" (native JS flavour loads them as files)
+copy("demo/tabs", (name) => name.endsWith(".css") || name.endsWith(".js"));
 copy("gcp-css.css");
 copy("demo/demo.css");

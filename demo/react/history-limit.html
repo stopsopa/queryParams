@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="../../favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>History limit demo (React)</title>
+    <!-- <ace-editor> web component, Ace itself is loaded by it from data-main-ace -->
+    <script
+      type="module"
+      src="https://stopsopa.github.io/ace-editor-webcomponent/ace-web-component.js"
+      data-main-ace="https://cdnjs.cloudflare.com/ajax/libs/ace/1.43.3/ace.min.js"
+    ></script>
+    <!-- <alert-box> web component -->
+    <script vite-ignore src="https://stopsopa.github.io/alert-webcomponent/alert-box.js"></script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <!-- window.process.env generated from .env by scripts/preprocess.ts - has to be before the code of the page -->
+    <script vite-ignore src="../../preprocessed.js"></script>
+    <script type="module" src="./history-limit.main.tsx"></script>
+  </body>
+</html>

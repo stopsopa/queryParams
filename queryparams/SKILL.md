@@ -24,20 +24,20 @@ button all work.
 Everything in this directory is the library. Copy it into the project (copy, do not link to a remote
 url) and keep the `core/` + `react/` layout, the files import each other with relative paths.
 
-| File                      | What it is                                                            | Needs |
-| ------------------------- | --------------------------------------------------------------------- | ----- |
-| `core/queryParams.ts`     | pure logic: config -> `decode`, `diff`, `apply`, `separate`, `remove` | -     |
-| `core/locationStore.ts`   | browser binding without a framework: read / write / subscribe         | -     |
-| `core/*.js`               | the same two files transpiled, GENERATED - never edit them            | -     |
-| `react/useQueryParams.ts` | React hook: subscribes the component to the url, no router needed     | react |
+| File                       | What it is                                                               | Needs |
+| -------------------------- | ------------------------------------------------------------------------ | ----- |
+| `core/queryParams.ts`      | pure logic: config -> `decode`, `diff`, `apply`, `separate`, `remove`    | -     |
+| `core/locationStore.ts`    | browser binding without a framework: read / write / subscribe            | -     |
+| `core/*.js`, `core/*.d.ts` | the same two files transpiled + their types, GENERATED - never edit them | -     |
+| `react/useQueryParams.ts`  | React hook: subscribes the component to the url, no router needed        | react |
 
 Which files for which project:
 
-| Project                                | Copy                       | Import from                             |
-| -------------------------------------- | -------------------------- | --------------------------------------- |
-| plain html page, no build step         | `core/*.js`                | `./queryparams/core/queryParams.js`     |
-| TypeScript without React (any bundler) | `core/*.ts`                | `./queryparams/core/queryParams.ts`     |
-| React                                  | `core/*.ts` + `react/*.ts` | `./queryparams/react/useQueryParams.ts` |
+| Project                                | Copy                                                  | Import from                             |
+| -------------------------------------- | ----------------------------------------------------- | --------------------------------------- |
+| plain html page, no build step         | `core/*.js` (+ `core/*.d.ts` for types in the editor) | `./queryparams/core/queryParams.js`     |
+| TypeScript without React (any bundler) | `core/*.ts`                                           | `./queryparams/core/queryParams.ts`     |
+| React                                  | `core/*.ts` + `react/*.ts`                            | `./queryparams/react/useQueryParams.ts` |
 
 The `.ts` files import each other with the `.ts` extension. TypeScript needs
 `"allowImportingTsExtensions": true` (default in Vite templates).
@@ -90,6 +90,73 @@ Recommendations for the config:
   (nested objects, values which may contain a comma): it works, but the url is ugly.
 - **Validate in `decode`**: the url is user input. Accept only known options, and for anything else
   return the default or simply throw: when `decode` throws, the library uses the default of that param.
+
+### `null` means reset: what to do when `null` is one of the values
+
+`null` given to a setter does not set `null`. It means **"back to the default"**: the key is
+removed from the url and the param has its `default` again.
+
+```ts
+setParam("status", null); //                 back to the default, whatever it is
+setParams({ status: null, text: null }); //  several at once
+```
+
+That is convenient for a reset button (the code does not have to know the default). The consequence:
+**a param can't hold `null` as a real value, unless `null` is its default.** A filter with the choices
+"active" (the default), "archived" and "no status", where "no status" is `null` in the code, does not
+work: choosing "no status" calls `setParam("status", null)`, the key is removed, and the filter is
+back on "active". Nothing fails, the choice just can't be made.
+
+This is a known limitation, and the design question behind it is open (see the "Null and reset demo"
+among the demos, which shows the problem and both ways below in three tabs). The library will not
+warn you. **When a param you are adding can be `null`, decide for that param which of the two ways
+fits, and say in one sentence which one you took and why:**
+
+**1. A value of your own instead of `null`** (the default choice):
+
+```ts
+type Status = "active" | "archived" | "none";
+
+status: {
+  default: "active" as Status,
+  key: "s",
+  encode: (value) => value,
+  decode: (value) => (value === "archived" || value === "none" ? value : "active"),
+},
+
+setParam("status", "none"); //  ?s=none   - chosen like any other value
+setParam("status", null); //    reset still works: back to "active"
+```
+
+Choose it when "empty" is one of several equal choices and something else is the default, and when
+the url should say what is selected (`?s=none`). If the rest of the application needs `null`,
+convert at the edge: `const status = params.status === "none" ? null : params.status`.
+
+**2. Make `null` the default:**
+
+```ts
+type Status = "active" | "archived" | null;
+
+status: {
+  default: null as Status,
+  key: "s",
+  encode: (value) => value ?? "",
+  decode: (value) => (value === "active" || value === "archived" ? value : null),
+},
+
+setParam("status", "archived"); //  ?s=archived
+setParam("status", null); //        key removed, params.status === null
+```
+
+Here "choose `null`" and "back to the default" are the same thing, so nothing is lost. Choose it
+when "nothing selected" is the natural starting state (an optional filter, an optional id of an
+opened item). `encode` is never called with the default, so its `null` branch is only for the types.
+
+Don't work around it in other ways (encoding `null` as a string while keeping it out of the
+default, calling `qp.apply` by hand): the setter still receives `null` and still resets.
+
+Related: a value **equal to the default** is never in the url either. A radio group needs no special
+reset: selecting the radio of the default value removes the key.
 
 ### A list of values: one key, one value
 
@@ -193,6 +260,12 @@ Behaviour you can rely on:
   such cases pass `{ onError: console.warn }` as the third argument of the factory.
 - **Mistakes in the config are reported at once.** Two params with the same key in the url (or an
   empty key) throw an error when the config is created, with the names of both params.
+- **The browser can refuse a change.** Safari (and every browser on iPhone / iPad) allows 100 changes
+  of the url in 10 seconds and refuses the rest until the time has passed. The library catches the
+  error (nothing crashes, `onWriteRefused(listener)` from `core/locationStore` reports it), but a
+  refused change is lost. Normal typing never gets there. **Do not bind anything which changes more
+  than 10 times a second (slider, drag, scroll, `mousemove`, a loop) directly to a param**: debounce
+  it in the component and write the final value. See the "History limit demo".
 - **Default is not written to the url.** Setting a value which encodes to the same string as the
   `default` removes the key (so it works for any type: `Set`, `Date`, objects). Reading a missing key gives the `default`. Urls stay short.
 - **One state, one url.** The keys are always written in the order in which the params are defined in
@@ -448,7 +521,7 @@ const href = `/list?${qp.apply("", { text: "abc", open: true }, 1)}`; // /list?t
 
 ## 6. Do not
 
-- Do not edit `core/*.js`. They are generated from the `.ts` files next to them.
+- Do not edit `core/*.js` and `core/*.d.ts`. They are generated from the `.ts` files next to them.
 - Do not use default imports (`import createQueryParams from ...`). Everything in the library is a named
   export: `import { createQueryParams } from ...`.
 - Do not call the factories (`createUseQueryParams`, `createQueryParams`)

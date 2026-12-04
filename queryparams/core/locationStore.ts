@@ -47,11 +47,13 @@ export function notify(): void {
  *
  * history: "replace" (default) replaces the current entry of the history of the browser,
  *          "push" adds a new one, so the back button returns to the url from before the call.
+ *
+ * Never throws. Returns false when the browser refused the change (see onWriteRefused() below).
  */
-export function navigate(search: string | URLSearchParams, history: "replace" | "push" = "replace"): void {
+export function navigate(search: string | URLSearchParams, history: "replace" | "push" = "replace"): boolean {
   // string is taken as it is, any URLSearchParams (also a plain one) is written readable: : , / not percent encoded
   const query = (typeof search === "string" ? search : stringifySearchParams(search)).replace(/^\?/, "");
-  writeUrl(window.location.pathname + (query ? `?${query}` : "") + window.location.hash, history);
+  return writeUrl(window.location.pathname + (query ? `?${query}` : "") + window.location.hash, history);
 }
 
 /**
@@ -95,13 +97,52 @@ export function onLocationChange(listener: () => void): () => void {
 
 // ─── Where the query string lives (QueryLocation) ────────────────────────────
 
-function writeUrl(url: string, history: "replace" | "push"): void {
-  if (history === "push") {
-    window.history.pushState(window.history.state, "", url);
-  } else {
-    window.history.replaceState(window.history.state, "", url);
+// ─── A write refused by the browser ──────────────────────────────────────────
+
+const refusedListeners = new Set<(error: unknown, url: string) => void>();
+
+let refusedWarned = false;
+
+/**
+ * Browsers limit how often the url may be changed. Safari (and every browser on iPhone / iPad)
+ * allows 100 calls of history.replaceState() / pushState() in 10 seconds and throws a SecurityError
+ * for every call above that, until the 10 seconds have passed.
+ *
+ * The library catches that error: a refused write does not break the page. But it IS refused: the url
+ * keeps its previous value, and so does everything which reads the state from it.
+ * It is reached by changes which come faster than 10 per second for a while: a key held down,
+ * a slider / drag / scroll bound to a param, setParam() in a loop. Not by normal typing.
+ *
+ * Listener is called for every refused write (to count them, to show a message, to report).
+ * Returns function which removes the listener.
+ */
+export function onWriteRefused(listener: (error: unknown, url: string) => void): () => void {
+  refusedListeners.add(listener);
+  return () => refusedListeners.delete(listener);
+}
+
+/** true: written. false: the browser refused (see onWriteRefused) - nothing changed, nobody is notified */
+function writeUrl(url: string, history: "replace" | "push"): boolean {
+  try {
+    if (history === "push") {
+      window.history.pushState(window.history.state, "", url);
+    } else {
+      window.history.replaceState(window.history.state, "", url);
+    }
+  } catch (error) {
+    refusedListeners.forEach((listener) => listener(error, url));
+    if (!refusedWarned) {
+      refusedWarned = true; // once per page, not once per keystroke
+      console.warn(
+        "queryparams: the browser refused to change the url (too many changes in a short time?) - " +
+          "this and following writes are lost until it accepts them again. See onWriteRefused() in core/locationStore.ts.",
+        error,
+      );
+    }
+    return false;
   }
   notify();
+  return true;
 }
 
 /**

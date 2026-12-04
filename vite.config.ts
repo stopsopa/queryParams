@@ -15,6 +15,8 @@ const reactPages = [
   "demo/react/url-serialiser.html",
   "demo/react/url-serialiser-mod.html",
   "demo/react/lz-string.html",
+  "demo/react/history-limit.html",
+  "demo/react/null-reset.html",
 ];
 
 export default defineConfig({

@@ -1,7 +1,14 @@
 import assert from "node:assert";
 import { describe, it } from "node:test";
 
-import { createQueryParams, extractSearchParams, stringifySearchParams } from "../queryparams/core/queryParams.ts";
+import fs from "node:fs";
+
+import {
+  createQueryParams,
+  extractSearchParams,
+  stringifySearchParams,
+  VERSION,
+} from "../queryparams/core/queryParams.ts";
 
 /**
  * pnpm test
@@ -330,5 +337,12 @@ describe("createQueryParams - with keyFn", () => {
 
   it("apply changes only own keys", () => {
     assert.strictEqual(qp.apply("?t-1=one&t-2=two", { text: "", flag: false }, 2).toString(), "t-1=one&flag-2=0");
+  });
+});
+
+describe("VERSION", () => {
+  it("is the version declared in SKILL.md", () => {
+    const skill = fs.readFileSync(new URL("../queryparams/SKILL.md", import.meta.url), "utf8");
+    assert.strictEqual(skill.match(/^\s*version:\s*"([^"]+)"/m)?.[1], VERSION);
   });
 });
