@@ -116,6 +116,14 @@ A config describes every value kept in the URL:
   order in which they were set); they stay together at the place of the first of them.
 - **Back button per param**: writes replace the current history entry by default; a param defined with
   `history: "push"` adds one (demos: the radio group of UrlSerialiser, the language of LZ-String).
+- **`fastChanging: true` per param**: browsers limit how often the url may change (Safari: 100 times in
+  10 seconds, then it refuses). The library catches the refusal. For a param defined with
+  `fastChanging: true` the refused change is kept (one url waiting to be written, in
+  `core/locationStore.ts`), everything reads the state from it, and it is written by a retry once a
+  second. Adaptive: nothing is different until a browser refuses, so Chromium is not affected. A waiting
+  value is dropped, not written, when the address bar is changed by anything else (back / forward, a
+  router; checked on the events and again right before writing) or when the store is not used any more
+  (component unmounted). Other params: a refused change is lost, `onWriteRefused()` reports it.
 - **Foreign keys are left untouched**: only keys governed by the config are read or written.
 - **Key function**: `(key, ctx) => string` builds the final URL key, e.g. `` (key, i) => `${key}-${i}` ``
   gives `t-1`, `c1-1`, `t-3`. Many instances of one component, each with its own slice of the URL.
@@ -332,9 +340,12 @@ other flavour of the same demo carrying the current query string, and `source`.
     also `xx "precompute url"`). A Playwright test fails when the hrefs and the snippets drift apart.
 
 - **History limit demo** (`demo/*/history-limit.html`): shows the limit of Safari (100 changes of the url in
-  10 seconds). An automatic test changes the url N times a second until the browser refuses and measures
-  when it accepts again; a field to type into; counters (typed / in the field / in the url / refused).
-  Meant to be opened in Safari by a human. Shared logic: `demo/vanilla/historyLimit.ts`.
+  10 seconds) and the fix. Three tabs: the explanation (two `<alert-box>`); the demo with params defined as
+  usual; the same demo with `fastChanging: true`. Each demo has an automatic test (calls `setParam` N times a
+  second until the browser refuses, measures when it accepts again), an auto-growing textarea to type into,
+  and nested tabs with the numbers (typed / in the field / in the state / in the address bar / refused) and
+  the declaration (the code of that demo). Meant to be opened in Safari by a human.
+  Shared logic: `demo/vanilla/historyLimit.ts`; textarea: `demo/vanilla/textareaResize.ts` (copied from a skill).
 - **Null and reset demo** (`demo/*/null-reset.html`): `null` given to a setter means "back to the default",
   so `null` can't be chosen as a value. Three tabs with the same "Priority" filter: the problem, the
   solution with a value of its own, the solution with `null` as the default; a box under each says whether

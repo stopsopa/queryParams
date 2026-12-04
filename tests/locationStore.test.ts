@@ -1,11 +1,12 @@
 import assert from "node:assert";
-import { beforeEach, describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it, mock } from "node:test";
 
 import { createQueryParams } from "../queryparams/core/queryParams.ts";
 import {
   createLocationStore,
   createHashLocation,
   createMemoryLocation,
+  isWaitingToWrite,
   navigate,
   notify,
   onLocationChange,
@@ -270,6 +271,180 @@ describe("locationStore", () => {
     navigate("?a=3");
     assert.strictEqual(count, 2);
   });
+});
+
+describe("fastChanging: a refused change is kept and written later", () => {
+  let window: ReturnType<typeof fakeWindow>;
+
+  const fast = {
+    text: { ...def, key: "t", fastChanging: true },
+    other: { ...def, key: "o" },
+  };
+
+  let clock = Date.now();
+
+  const quiet = (run: () => void) => {
+    const warn = console.warn;
+    console.warn = () => {};
+    try {
+      run();
+    } finally {
+      console.warn = warn;
+    }
+  };
+
+  beforeEach(() => {
+    // mocked clock, started later than any "the browser refused a moment ago" time left by a previous test
+    clock += 60000;
+    mock.timers.enable({ apis: ["setTimeout", "Date"], now: clock });
+    window = fakeWindow("?x=1");
+  });
+
+  afterEach(() => {
+    clock = Date.now(); // mocked time moved by the ticks of the test
+    mock.timers.reset();
+  });
+
+  it("nothing is different while the browser accepts", () => {
+    const store = createLocationStore(createQueryParams(fast));
+    store.setParam("text", "a");
+    store.setParam("text", "ab");
+    assert.strictEqual(window.location.search, "?x=1&t=ab");
+    assert.strictEqual(isWaitingToWrite(), false);
+  });
+
+  it("refused: the state has every change at once, the address bar gets the last one later", () =>
+    quiet(() => {
+      const store = createLocationStore(createQueryParams(fast));
+      const seen: string[] = [];
+      store.subscribe((params) => seen.push(params.text));
+
+      window.budget.limit = 2;
+      store.setParam("text", "1");
+      store.setParam("text", "12");
+      store.setParam("text", "123"); // refused by the browser
+      store.setParam("text", "1234"); // not even tried: the browser refused a moment ago
+      store.setParam("text", "12345");
+
+      assert.strictEqual(store.getParams().text, "12345", "nothing is lost");
+      assert.deepStrictEqual(seen, ["1", "12", "123", "1234", "12345"], "everybody was told about every change");
+      assert.strictEqual(window.location.search, "?x=1&t=12", "the address bar is behind");
+      assert.strictEqual(isWaitingToWrite(), true);
+      const callsWhileRefusing = window.budget.calls;
+
+      // still refusing: the retry fails, the value keeps waiting
+      mock.timers.tick(1000);
+      assert.strictEqual(window.location.search, "?x=1&t=12");
+      assert.strictEqual(store.getParams().text, "12345");
+
+      // the browser accepts again: the next retry writes the last value, once
+      window.budget.limit = Infinity;
+      mock.timers.tick(1000);
+      assert.strictEqual(window.location.search, "?x=1&t=12345");
+      assert.strictEqual(isWaitingToWrite(), false);
+      assert.strictEqual(store.getParams().text, "12345");
+      assert.strictEqual(
+        window.budget.calls,
+        callsWhileRefusing + 2,
+        "one failed and one successful retry, not one per change",
+      );
+      assert.strictEqual(seen.length, 5, "writing it later is not a change of the state");
+    }));
+
+  it("a param without fastChanging is still lost when refused - unless something already waits", () =>
+    quiet(() => {
+      const store = createLocationStore(createQueryParams(fast));
+      window.budget.limit = 0;
+
+      store.setParam("other", "lost");
+      assert.strictEqual(store.getParams().other, "", "lost, as before");
+      assert.strictEqual(isWaitingToWrite(), false);
+
+      store.setParam("text", "kept");
+      // this change is computed from the waiting url and contains it, so it waits too
+      store.setParam("other", "together");
+      assert.deepStrictEqual(store.getParams(), { text: "kept", other: "together" });
+
+      window.budget.limit = Infinity;
+      mock.timers.tick(1000);
+      assert.strictEqual(window.location.search, "?x=1&t=kept&o=together");
+    }));
+
+  it("dropped, not written, when the address bar was changed by somebody else (back / forward, a router)", () =>
+    quiet(() => {
+      const store = createLocationStore(createQueryParams(fast));
+      const seen: string[] = [];
+      store.subscribe((params) => seen.push(params.text));
+      store.setParam("text", "a");
+
+      window.budget.limit = 1;
+      store.setParam("text", "ab"); // waits
+      assert.strictEqual(store.getParams().text, "ab");
+
+      // the user pressed back: the address bar is another url now
+      window.budget.limit = Infinity;
+      window.history.pushState(null, "", "/page?x=1&t=from-history");
+      window.dispatchEvent(new Event("popstate"));
+
+      assert.strictEqual(isWaitingToWrite(), false);
+      assert.strictEqual(store.getParams().text, "from-history", "the state is what the address bar says");
+      assert.deepStrictEqual(seen, ["a", "ab", "from-history"]);
+
+      mock.timers.tick(5000);
+      assert.strictEqual(window.location.search, "?x=1&t=from-history", "the waiting value was never written");
+    }));
+
+  it("dropped when the address bar changed without any event: checked once more right before writing", () =>
+    quiet(() => {
+      const store = createLocationStore(createQueryParams(fast));
+      window.budget.limit = 0;
+      store.setParam("text", "waiting");
+
+      // a router changed the url and nobody told us
+      window.budget.limit = Infinity;
+      window.history.pushState(null, "", "/other-page?y=2");
+
+      mock.timers.tick(1000);
+      assert.strictEqual(
+        window.location.href,
+        "http://localhost/other-page?y=2",
+        "our value did not land on another page",
+      );
+      assert.strictEqual(isWaitingToWrite(), false);
+    }));
+
+  it("dropped when the store is not used any more (the component was unmounted)", () =>
+    quiet(() => {
+      const store = createLocationStore(createQueryParams(fast));
+      const off = store.subscribe(() => {});
+
+      window.budget.limit = 0;
+      store.setParam("text", "typed just before leaving");
+      assert.strictEqual(isWaitingToWrite(), true);
+
+      off(); // the last listener is gone
+      assert.strictEqual(isWaitingToWrite(), false);
+
+      window.budget.limit = Infinity;
+      mock.timers.tick(5000);
+      assert.strictEqual(window.location.search, "?x=1", "nothing was written after the component was gone");
+    }));
+
+  it("a refused push of a fastChanging param is kept too, and written by the retry as a replace", () =>
+    quiet(() => {
+      const store = createLocationStore(
+        createQueryParams({
+          page: { default: 1, key: "p", history: "push", fastChanging: true, encode: String, decode: Number },
+        }),
+      );
+      window.budget.limit = 0;
+      store.setParam("page", 2);
+      assert.strictEqual(store.getParams().page, 2, "kept as a waiting value like any fastChanging param");
+      window.budget.limit = Infinity;
+      mock.timers.tick(1000);
+      assert.strictEqual(window.location.search, "?x=1&p=2");
+      assert.strictEqual(window.entries.length, 1, "written by the retry as a replace: no half made history entries");
+    }));
 });
 
 describe("createMemoryLocation: the query string in a variable, no browser", () => {

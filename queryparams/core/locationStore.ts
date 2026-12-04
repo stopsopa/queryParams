@@ -30,7 +30,19 @@ const EVENT = "queryparams:change";
 
 const hasWindow = () => typeof window !== "undefined";
 
-const currentSearch = () => (hasWindow() ? window.location.search : "");
+/**
+ * The url the state is read from: the address bar, or - for the moment between a change being
+ * refused by the browser and written later - the url which is waiting to be written
+ * (see "A write refused by the browser" below).
+ */
+const effective = (): { pathname: string; search: string; hash: string; href: string } => {
+  if (!hasWindow()) {
+    return { pathname: "", search: "", hash: "", href: "" };
+  }
+  return waitingUrl === null ? window.location : new URL(waitingUrl, window.location.href);
+};
+
+const currentSearch = () => effective().search;
 
 /**
  * Tells all stores and onLocationChange() listeners that the url might have changed.
@@ -69,14 +81,14 @@ export function onLocationChange(listener: () => void): () => void {
     return () => {};
   }
 
-  let last = window.location.href;
+  let last = effective().href;
 
   // one change of the url can arrive through more than one of the events below
   const once = () => {
-    if (window.location.href === last) {
+    if (effective().href === last) {
       return;
     }
-    last = window.location.href;
+    last = effective().href;
     listener();
   };
 
@@ -95,8 +107,6 @@ export function onLocationChange(listener: () => void): () => void {
   };
 }
 
-// ─── Where the query string lives (QueryLocation) ────────────────────────────
-
 // ─── A write refused by the browser ──────────────────────────────────────────
 
 const refusedListeners = new Set<(error: unknown, url: string) => void>();
@@ -108,8 +118,9 @@ let refusedWarned = false;
  * allows 100 calls of history.replaceState() / pushState() in 10 seconds and throws a SecurityError
  * for every call above that, until the 10 seconds have passed.
  *
- * The library catches that error: a refused write does not break the page. But it IS refused: the url
- * keeps its previous value, and so does everything which reads the state from it.
+ * The library catches that error: a refused write does not break the page. What happens to the change:
+ *   - of a param defined with fastChanging: true: kept and written later, nothing is lost (see below),
+ *   - of any other param: lost. The url keeps its previous value, and so does everything reading the state.
  * It is reached by changes which come faster than 10 per second for a while: a key held down,
  * a slider / drag / scroll bound to a param, setParam() in a loop. Not by normal typing.
  *
@@ -121,36 +132,188 @@ export function onWriteRefused(listener: (error: unknown, url: string) => void):
   return () => refusedListeners.delete(listener);
 }
 
-/** true: written. false: the browser refused (see onWriteRefused) - nothing changed, nobody is notified */
-function writeUrl(url: string, history: "replace" | "push"): boolean {
+/**
+ * A change of a fastChanging param which the browser refused is kept here until it can be written.
+ *
+ *   waitingUrl      the url which should be in the address bar but is not yet. While it is set,
+ *                   everything reads the state from it (effective() on the top of this file), so
+ *                   nothing is lost and a field bound to the state keeps showing what was typed.
+ *   retry           once a second the library tries to write it.
+ *   holdUntil       after a refusal the browser keeps refusing for a while. Until this time
+ *                   changes of fastChanging params are not even tried one by one: they replace
+ *                   waitingUrl (the last one wins) and are written by the retry.
+ *
+ * A waiting value is DROPPED, not written, when it could land in the wrong place - it is better
+ * not to update the url than to update it wrongly:
+ *   - the address bar changed in the meantime by anything else: back / forward, a router, other code
+ *     (checked on those events and once more right before writing),
+ *   - the store which asked for it is not used any more (its component was unmounted, destroy()).
+ * The state then is what the address bar says.
+ *
+ * None of this exists until a browser refuses a change: in a browser which never refuses, every
+ * change is written at once, exactly as for a param without fastChanging.
+ */
+const RETRY_EVERY = 1000;
+const HOLD_AFTER_REFUSAL = 10000;
+
+let waitingUrl: string | null = null;
+let waitingSince = ""; // address bar at the time the waiting started
+let holdUntil = 0;
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
+const waitingOwners = new Set<unknown>();
+
+/** true while a change is kept by the library and not yet in the address bar */
+export function isWaitingToWrite(): boolean {
+  return waitingUrl !== null;
+}
+
+const addressBarChangedByOthers = () => {
+  if (waitingUrl !== null && window.location.href !== waitingSince) {
+    dropWaiting();
+  }
+};
+
+function watchAddressBar(on: boolean) {
+  const navigation = (window as { navigation?: EventTarget }).navigation;
+  const method = on ? "addEventListener" : "removeEventListener";
+  window[method]("popstate", addressBarChangedByOthers);
+  window[method]("hashchange", addressBarChangedByOthers);
+  navigation?.[method]("currententrychange", addressBarChangedByOthers);
+}
+
+function stopWaiting() {
+  waitingUrl = null;
+  waitingOwners.clear();
+  if (retryTimer !== null) {
+    clearTimeout(retryTimer);
+    retryTimer = null;
+  }
+  watchAddressBar(false);
+}
+
+/** forget the waiting change: the state is again what the address bar says */
+function dropWaiting() {
+  if (waitingUrl === null) {
+    return;
+  }
+  stopWaiting();
+  notify();
+}
+
+function startWaiting(url: string, owner: unknown) {
+  if (waitingUrl === null) {
+    waitingSince = window.location.href;
+    watchAddressBar(true);
+  }
+  waitingUrl = url;
+  if (owner !== undefined) {
+    waitingOwners.add(owner);
+  }
+  if (retryTimer === null) {
+    retryTimer = setTimeout(retry, RETRY_EVERY);
+  }
+  notify(); // everything reads the waiting value now
+}
+
+function retry() {
+  retryTimer = null;
+  if (waitingUrl === null) {
+    return;
+  }
+  if (window.location.href !== waitingSince) {
+    dropWaiting(); // somebody else changed the address bar: our value does not belong there any more
+    return;
+  }
+  if (attempt(waitingUrl, "replace")) {
+    stopWaiting(); // written: the address bar is the state again, nothing changes for the readers
+  } else {
+    retryTimer = setTimeout(retry, RETRY_EVERY);
+  }
+}
+
+/** owner (a store) is not used any more: what waits for it is dropped */
+function releaseWaiting(owner: unknown) {
+  if (waitingOwners.has(owner)) {
+    dropWaiting();
+  }
+}
+
+/** one call of the history api. false: the browser refused */
+function attempt(url: string, history: "replace" | "push"): boolean {
   try {
     if (history === "push") {
       window.history.pushState(window.history.state, "", url);
     } else {
       window.history.replaceState(window.history.state, "", url);
     }
+    return true;
   } catch (error) {
+    holdUntil = Date.now() + HOLD_AFTER_REFUSAL;
     refusedListeners.forEach((listener) => listener(error, url));
     if (!refusedWarned) {
       refusedWarned = true; // once per page, not once per keystroke
       console.warn(
-        "queryparams: the browser refused to change the url (too many changes in a short time?) - " +
-          "this and following writes are lost until it accepts them again. See onWriteRefused() in core/locationStore.ts.",
+        "queryparams: the browser refused to change the url (too many changes in a short time?). " +
+          "Changes of params defined with fastChanging: true are kept and written later, other changes are lost " +
+          "until the browser accepts again. See onWriteRefused() in core/locationStore.ts.",
         error,
       );
     }
     return false;
   }
-  notify();
-  return true;
 }
+
+/**
+ * true: written, or kept to be written later (the state has the new value either way).
+ * false: the browser refused and the change is lost - nothing changed, nobody is notified.
+ */
+function writeUrl(
+  url: string,
+  history: "replace" | "push",
+  options: { hold?: boolean; owner?: unknown } = {},
+): boolean {
+  if (waitingUrl !== null && window.location.href !== waitingSince) {
+    stopWaiting(); // the address bar was changed by somebody else: what waited is gone
+  }
+
+  // may this change be kept when it can't be written? yes for fastChanging params, and for anything
+  // while something already waits (this url was computed from the waiting one and contains it)
+  const mayWait = options.hold === true || waitingUrl !== null;
+
+  // the browser refused a moment ago: don't ask for every single change, the retry will write the last one
+  if (history === "replace" && mayWait && Date.now() < holdUntil) {
+    startWaiting(url, options.owner);
+    return true;
+  }
+
+  if (attempt(url, history)) {
+    if (waitingUrl !== null) {
+      stopWaiting(); // this write contained what was waiting
+    }
+    notify();
+    return true;
+  }
+
+  if (mayWait) {
+    startWaiting(url, options.owner);
+    return true;
+  }
+
+  return false;
+}
+
+// ─── Where the query string lives (QueryLocation) ────────────────────────────
 
 /**
  * The default: query string of the address bar, https://example.com/path?a=b
  */
 export const browserLocation: QueryLocation = {
   getSearch: currentSearch,
-  setSearch: (search, history) => navigate(search, history),
+  setSearch(search, history, options) {
+    const query = search.replace(/^\?/, "");
+    writeUrl(window.location.pathname + (query ? `?${query}` : "") + window.location.hash, history, options);
+  },
+  release: releaseWaiting,
   subscribe: onLocationChange,
 };
 
@@ -164,18 +327,19 @@ export const browserLocation: QueryLocation = {
 export function createHashLocation(): QueryLocation {
   // "#/users/5?t=abc" -> ["#/users/5", "?t=abc"]
   const split = (): [string, string] => {
-    const hash = hasWindow() ? window.location.hash : "";
+    const hash = effective().hash;
     const at = hash.indexOf("?");
     return at === -1 ? [hash, ""] : [hash.slice(0, at), hash.slice(at)];
   };
 
   return {
     getSearch: () => split()[1],
-    setSearch(search, history) {
+    setSearch(search, history, options) {
       const query = search.replace(/^\?/, "");
       const path = split()[0] || "#";
-      writeUrl(window.location.pathname + window.location.search + path + (query ? `?${query}` : ""), history);
+      writeUrl(window.location.pathname + window.location.search + path + (query ? `?${query}` : ""), history, options);
     },
+    release: releaseWaiting,
     subscribe: onLocationChange,
   };
 }
@@ -277,9 +441,17 @@ export function createLocationStore<C, Ctx = undefined>(
     return snapshot.params;
   }
 
-  function write(next: URLSearchParams, current: URLSearchParams, history: "replace" | "push" = "replace"): void {
+  // identity of this store for the location: what waits to be written for it is dropped when it is not used any more
+  const owner = {};
+
+  function write(
+    next: URLSearchParams,
+    current: URLSearchParams,
+    history: "replace" | "push" = "replace",
+    hold = false,
+  ): void {
     if (next.toString() !== current.toString()) {
-      location.setSearch(stringifySearchParams(next), history);
+      location.setSearch(stringifySearchParams(next), history, { hold, owner });
     }
   }
 
@@ -287,7 +459,8 @@ export function createLocationStore<C, Ctx = undefined>(
     const current = extractSearchParams(currentSearch());
     const next = qp.apply(current, updates, ctx);
     // a param defined with history: "push" changed -> new entry in the history of the browser
-    write(next, current, qp.historyMode(current, next, ctx));
+    // a param defined with fastChanging: true changed -> the change may be kept when the browser refuses it
+    write(next, current, qp.historyMode(current, next, ctx), qp.fastChanging(current, next, ctx));
   }
 
   let off: (() => void) | null = null;
@@ -314,6 +487,8 @@ export function createLocationStore<C, Ctx = undefined>(
       if (listeners.size === 0 && off) {
         off();
         off = null;
+        // nobody uses this store any more (in React: the component was unmounted)
+        location.release?.(owner);
       }
     };
   }
@@ -333,6 +508,7 @@ export function createLocationStore<C, Ctx = undefined>(
       off?.();
       off = null;
       listeners.clear();
+      location.release?.(owner);
     },
   };
 }

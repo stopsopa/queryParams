@@ -15,8 +15,10 @@ import "../vanilla/textareaResize.ts";
 // numbers and the automatic test, shared with the native JS flavour
 import {
   countTyped,
+  declaration,
   defaultRate,
   historyLimitConfig,
+  paramsOf,
   ratesPerSecond,
   report,
   startAutoTest,
@@ -24,20 +26,130 @@ import {
   stopAutoTest,
 } from "../vanilla/historyLimit.ts";
 
+import type { Mode } from "../vanilla/historyLimit.ts";
+
 /**
- * Demonstration of the limit of url changes in Safari - see the two boxes on the top of the page.
+ * Demonstration of the limit of url changes in Safari - see the two boxes in the first tab.
+ *
+ * The demo is on the page twice (tabs 2 and 3): with params defined as usual, and with the same
+ * params defined with fastChanging: true.
  */
 const { useQueryParams } = createUseQueryParams(historyLimitConfig);
 
-export default function HistoryLimit() {
+const intro = {
+  normal: <>The params are defined as usual. A change refused by the browser is lost.</>,
+  fast: (
+    <>
+      The same, but both params are defined with <code>fastChanging: true</code>. A change refused by the browser is
+      kept by the library and written to the url a moment later: nothing is lost.
+    </>
+  ),
+};
+
+function Demo({ mode }: { mode: Mode }) {
   const { params, setParam } = useQueryParams();
 
   const stats = useSyncExternalStore(statsStore.subscribe, statsStore.get);
 
+  const names = paramsOf[mode];
+
+  const text = params[names.text];
+
   const [rate, setRate] = useState<number>(defaultRate);
 
-  // what is really in the <textarea> - to compare with what is in the url
-  const [field, setField] = useState(params.text);
+  // what is really in the <textarea> - to compare with what the state says
+  const [field, setField] = useState(text);
+
+  return (
+    <div data-testid={`demo-${mode}`}>
+      <p>{intro[mode]}</p>
+      <div className="qp-item">
+        <form className="gcp-css qp-form" onSubmit={(e) => e.preventDefault()}>
+          <h2>Automatic test</h2>
+          <div className="input-wrapper">
+            <select
+              id={`rate-${mode}`}
+              data-testid="rate"
+              value={rate}
+              onChange={(e) => setRate(Number(e.target.value) || defaultRate)}
+            >
+              <option value=""></option>
+              {ratesPerSecond.map((perSecond) => (
+                <option key={perSecond} value={perSecond}>
+                  {perSecond} calls of setParam per second
+                </option>
+              ))}
+            </select>
+            <label htmlFor={`rate-${mode}`}>Speed</label>
+          </div>
+          <div className="qp-toolbar">
+            <button
+              type="button"
+              data-testid="auto-start"
+              onClick={() => startAutoTest(mode, rate, (n) => setParam(names.counter, n))}
+            >
+              Start
+            </button>
+            <button type="button" className="secondary" data-testid="auto-stop" onClick={() => stopAutoTest()}>
+              Stop
+            </button>
+          </div>
+
+          <h2>By hand</h2>
+          <div className="input-wrapper">
+            {/*
+              A controlled field, the usual way in React: it shows what the state says.
+              "normal": when the browser refuses a change, the state stays as it was and React puts
+                        the old text back into the field: the typed character disappears.
+              "fast":   the state always has what was typed, so nothing disappears.
+            */}
+            <textarea
+              id={`text-${mode}`}
+              placeholder=" "
+              // the smallest height. It grows with its content: ../vanilla/textareaResize.ts
+              rows={5}
+              data-testid="text"
+              data-textareaautoresize={`history-limit-text-${mode}`}
+              value={text}
+              onChange={(e) => {
+                countTyped(mode);
+                setParam(names.text, e.target.value);
+                // after React has put back what the state says
+                const element = e.target;
+                queueMicrotask(() => setField(element.value));
+              }}
+            ></textarea>
+            <label htmlFor={`text-${mode}`}>Type fast, or hold a key down</label>
+            <div className="helper-text">every character is one call of setParam (?{names.textKey}=...)</div>
+          </div>
+        </form>
+
+        {/* nested tabs: the numbers / the code behind this tab */}
+        <Tabs className="qp-dump">
+          <Tab label={<span data-testid="numbers-tab">numbers</span>}>
+            <ace-editor
+              lang="json"
+              readonly=""
+              data-testid="stats"
+              value={JSON.stringify(report(stats, mode, field, { text, counter: params[names.counter] }), null, 2)}
+            ></ace-editor>
+          </Tab>
+          <Tab label={<span data-testid="declaration-tab">declaration</span>}>
+            <ace-editor
+              lang="typescript"
+              readonly=""
+              data-testid="declaration"
+              value={declaration.react(mode)}
+            ></ace-editor>
+          </Tab>
+        </Tabs>
+      </div>
+    </div>
+  );
+}
+
+export default function HistoryLimit() {
+  const { params, setParam } = useQueryParams();
 
   return (
     <div>
@@ -120,8 +232,8 @@ export default function HistoryLimit() {
               </li>
               <li>
                 <strong>By hand.</strong> Click into the text field and type as fast as you can, or simply hold one key
-                down for 5 seconds. Then compare the three numbers under &quot;typing&quot;: characters typed,
-                characters in the field, characters in the url. When they differ, something was lost.
+                down for 5 seconds. Then compare the four numbers under &quot;typing&quot;: characters typed, in the
+                field, in the state and in the address bar. When they differ, something was lost.
               </li>
               <li>
                 The first line of the numbers, &quot;this page was loaded&quot;, tells a real reload of the page from
@@ -130,6 +242,17 @@ export default function HistoryLimit() {
               <li>
                 Look at &quot;the browser refused to change the url&quot; and &quot;last error&quot;, and at the url bar
                 on the top.
+              </li>
+              <li>
+                <strong>The fix.</strong> Open the tab &quot;3. The demo with fastChanging: true&quot; and do the same
+                things again. The browser still refuses (the counter of refusals grows), but nothing is lost: characters
+                typed, in the field and in the state stay equal. Only &quot;in the address bar&quot; is behind, for a
+                few seconds, and then catches up on its own. &quot;the library keeps a change to write it later&quot;
+                says YES during that time.
+              </li>
+              <li>
+                Next to the numbers there is a tab &quot;declaration&quot; with the code of the demo. The two demos
+                differ by one line.
               </li>
               <li>Do the same in the other flavour of this page (link above) and compare what gets lost.</li>
             </ol>
@@ -140,74 +263,10 @@ export default function HistoryLimit() {
           </alert-box>
         </Tab>
         <Tab label={<span data-testid="tab-1">2. The demo</span>}>
-          <div className="qp-item">
-            <form className="gcp-css qp-form" onSubmit={(e) => e.preventDefault()}>
-              <h2>Automatic test</h2>
-              <div className="input-wrapper">
-                <select
-                  id="rate"
-                  data-testid="rate"
-                  value={rate}
-                  onChange={(e) => setRate(Number(e.target.value) || defaultRate)}
-                >
-                  <option value=""></option>
-                  {ratesPerSecond.map((perSecond) => (
-                    <option key={perSecond} value={perSecond}>
-                      {perSecond} changes of the url per second
-                    </option>
-                  ))}
-                </select>
-                <label htmlFor="rate">Speed</label>
-              </div>
-              <div className="qp-toolbar">
-                <button
-                  type="button"
-                  data-testid="auto-start"
-                  onClick={() => startAutoTest(rate, (n) => setParam("counter", n))}
-                >
-                  Start
-                </button>
-                <button type="button" className="secondary" data-testid="auto-stop" onClick={() => stopAutoTest()}>
-                  Stop
-                </button>
-              </div>
-
-              <h2>By hand</h2>
-              <div className="input-wrapper">
-                {/*
-                  A controlled field, the usual way in React: it shows what is in the url (params.text).
-                  When the browser refuses a change of the url, params.text stays as it was and React
-                  puts the old text back into the field: the typed character disappears.
-                */}
-                <textarea
-                  id="text"
-                  placeholder=" "
-                  // the smallest height. It grows with its content: ../vanilla/textareaResize.ts
-                  rows={5}
-                  data-testid="text"
-                  data-textareaautoresize="history-limit-text"
-                  value={params.text}
-                  onChange={(e) => {
-                    countTyped();
-                    setParam("text", e.target.value);
-                    // after React has put back what the url says
-                    const element = e.target;
-                    queueMicrotask(() => setField(element.value));
-                  }}
-                ></textarea>
-                <label htmlFor="text">Type fast, or hold a key down</label>
-                <div className="helper-text">every character is one change of the url (?t=...)</div>
-              </div>
-            </form>
-
-            <ace-editor
-              class="qp-dump"
-              lang="json"
-              readonly=""
-              data-testid="stats"
-              value={JSON.stringify(report(stats, field, params.text), null, 2)}
-            ></ace-editor>
-          </div>
+          <Demo mode="normal" />
+        </Tab>
+        <Tab label={<span data-testid="tab-2">3. The demo with fastChanging: true</span>}>
+          <Demo mode="fast" />
         </Tab>
       </Tabs>
     </div>

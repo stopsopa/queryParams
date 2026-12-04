@@ -30,8 +30,9 @@ export declare function onLocationChange(listener: () => void): () => void;
  * allows 100 calls of history.replaceState() / pushState() in 10 seconds and throws a SecurityError
  * for every call above that, until the 10 seconds have passed.
  *
- * The library catches that error: a refused write does not break the page. But it IS refused: the url
- * keeps its previous value, and so does everything which reads the state from it.
+ * The library catches that error: a refused write does not break the page. What happens to the change:
+ *   - of a param defined with fastChanging: true: kept and written later, nothing is lost (see below),
+ *   - of any other param: lost. The url keeps its previous value, and so does everything reading the state.
  * It is reached by changes which come faster than 10 per second for a while: a key held down,
  * a slider / drag / scroll bound to a param, setParam() in a loop. Not by normal typing.
  *
@@ -39,6 +40,8 @@ export declare function onLocationChange(listener: () => void): () => void;
  * Returns function which removes the listener.
  */
 export declare function onWriteRefused(listener: (error: unknown, url: string) => void): () => void;
+/** true while a change is kept by the library and not yet in the address bar */
+export declare function isWaitingToWrite(): boolean;
 /**
  * The default: query string of the address bar, https://example.com/path?a=b
  */

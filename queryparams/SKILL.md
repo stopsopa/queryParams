@@ -48,6 +48,7 @@ The `.ts` files import each other with the `.ts` extension. TypeScript needs
 {
   text: {
     default: "",                      // used when the key is not in the url; defines the type of the param
+    fastChanging: true,               // optional: this value can change many times a second (a text input)
     key: "t",                    // key in the url - as short as possible (falls back to the name "text")
     encode: (value) => value,         // value -> string for the url
     decode: (value) => value,         // string from the url -> value
@@ -88,6 +89,26 @@ Recommendations for the config:
 - **Keep the encoded values short and readable too**: `"1"` / `"0"` for booleans, comma separated
   list for arrays of simple values. `JSON.stringify` only when the structure really needs it
   (nested objects, values which may contain a comma): it works, but the url is ugly.
+- **Add `fastChanging: true` to every param which can change many times a second**: anything bound
+  to a text input or a textarea (a key held down repeats about 30 times a second), a slider, a
+  position while dragging or scrolling.
+
+  ```ts
+  text: { default: "", key: "t", fastChanging: true, encode: (value) => value, decode: (value) => value },
+  ```
+
+  With it a change refused by the browser (see "The browser can refuse a change" below) is kept by
+  the library: `params` has the new value at once, the field keeps showing what was typed, and the
+  url is written a moment later. It is adaptive: until a browser actually refuses, nothing is
+  different, so in a browser which never refuses (Chromium) the flag does nothing. It costs nothing
+  to add and it is easy to forget: when in doubt, add it. Not needed for checkboxes, radios, selects,
+  tabs, page numbers.
+
+  Two things to know when it is used: for a few seconds after a burst the address bar can be behind
+  the state (read the state from `params`, not from `window.location`); and a value which is still
+  waiting is dropped, not written, when the user goes back / forward, something else changes the url,
+  or the component is unmounted.
+
 - **Validate in `decode`**: the url is user input. Accept only known options, and for anything else
   return the default or simply throw: when `decode` throws, the library uses the default of that param.
 
@@ -260,12 +281,11 @@ Behaviour you can rely on:
   such cases pass `{ onError: console.warn }` as the third argument of the factory.
 - **Mistakes in the config are reported at once.** Two params with the same key in the url (or an
   empty key) throw an error when the config is created, with the names of both params.
-- **The browser can refuse a change.** Safari (and every browser on iPhone / iPad) allows 100 changes
-  of the url in 10 seconds and refuses the rest until the time has passed. The library catches the
-  error (nothing crashes, `onWriteRefused(listener)` from `core/locationStore` reports it), but a
-  refused change is lost. Normal typing never gets there. **Do not bind anything which changes more
-  than 10 times a second (slider, drag, scroll, `mousemove`, a loop) directly to a param**: debounce
-  it in the component and write the final value. See the "History limit demo".
+- **The browser can refuse a change, `fastChanging: true` protects from it.** Safari (and every browser
+  on iPhone / iPad) allows 100 changes of the url in 10 seconds and refuses the rest until the time has
+  passed. A refused change of a normal param is lost (nothing crashes; `onWriteRefused(listener)` from
+  `core/locationStore` reports it). A param defined with `fastChanging: true` does not lose it: see the
+  recommendations above.
 - **Default is not written to the url.** Setting a value which encodes to the same string as the
   `default` removes the key (so it works for any type: `Set`, `Date`, objects). Reading a missing key gives the `default`. Urls stay short.
 - **One state, one url.** The keys are always written in the order in which the params are defined in

@@ -46,6 +46,14 @@ Already done and removed from this list:
 - unit tests of the React hook in a browser-like environment (`tests/useQueryParams.dom.test.ts`,
   jsdom): rerenders only for own keys, stable setters, repeated components, unmount, the address bar
   with back button. They run in `pnpm test`, so also in GitHub Actions;
+- the Safari limit (100 changes of the url in 10 seconds, the rest refused): the library catches the
+  refusal (`onWriteRefused()`), and a param defined with `fastChanging: true` does not lose the refused
+  change: it is kept, everything reads the state from it, and it is written a moment later. Adaptive
+  (nothing is different until a browser refuses, so Chromium is not affected), dropped instead of
+  written when the address bar is changed by something else or the component is unmounted. This is
+  the owner's design, reached after discussing a global throttle, catch-and-retry, a per-param throttle
+  and a helper outside of the library. Verified in WebKit, see suggestion 2 for the numbers
+  (`tests/locationStore.test.ts`, "History limit demo");
 - the React redesign: one hook which subscribes to the url instead of two hooks, one of them with its
   own copy of the state. It removed both measured bugs of that copy (second `setParam` in one handler
   losing the first; a write erasing url changes made by anything else), gave `params` and decoded
@@ -54,22 +62,21 @@ Already done and removed from this list:
 
 ## Summary
 
-| #   | Suggestion                                                              | Kind        | Breaking          |
-| --- | ----------------------------------------------------------------------- | ----------- | ----------------- |
-| 1   | `null` means "reset", so a param can't hold `null` (documented, open)   | limitation  | depends on choice |
-| 2   | Safari: changes lost after 100 url changes in 10 seconds (error caught) | bug         | no                |
-| 3   | Reading the state does the full work on every render (parked)           | performance | no                |
-| 4   | One store per instance of a component, object ctx (parked)              | robustness  | no                |
+| #   | Suggestion                                                            | Kind        | Breaking          |
+| --- | --------------------------------------------------------------------- | ----------- | ----------------- |
+| 1   | `null` means "reset", so a param can't hold `null` (documented, open) | limitation  | depends on choice |
+| 2   | Run the browser tests in WebKit too                                   | tests       | no                |
+| 3   | Reading the state does the full work on every render (parked)         | performance | no                |
+| 4   | One store per instance of a component, object ctx (parked)            | robustness  | no                |
 
-Next: look at the "History limit demo" in a real Safari and choose between the options of number 2.
-Number 1 is documented in the skill and left open; numbers 3 and 4 are parked on purpose.
+Open: number 2 (worth doing: it would have caught the Safari problem). Number 1 is documented in the
+skill and left open; numbers 3 and 4 are parked on purpose.
 
 ## What the second review found
 
 After the React redesign every suggestion was checked again against the current code
 (`core/queryParams.ts`, `core/locationStore.ts`, `react/useQueryParams.ts`). None had become obsolete.
-Suggestions 2, 3 and 4 come from that review. Number 2 is not caused by the redesign (the old hooks
-wrote the url the same way); it was found by testing in a second browser engine.
+Suggestions 3 and 4 come from that review, and so did the Safari limit, which is solved now.
 
 ---
 
@@ -233,176 +240,33 @@ const { params, setParam, reset } = useQueryParams();
 
 ---
 
-## 2. Safari: typed characters are lost after 100 url changes in 10 seconds
+## 2. Run the browser tests in WebKit too
 
-Bug in one browser family. Partly handled, the main decision is open.
-
-### Status
-
-1. **Done: the error is caught.** `core/locationStore.ts` wraps `history.replaceState` /
-   `pushState` in `try / catch`. A refused change no longer throws out of `setParam` (in React that was
-   an uncaught error in an event handler). `navigate()` returns `false`, `onWriteRefused(listener)`
-   reports every refused change, and the console gets one warning per page. The change itself is
-   still lost: catching the error does not write the url.
-2. **Done: a page to see it.** "History limit demo" in both flavours (`demo/*/history-limit.html`,
-   linked from the homepage): an automatic test which changes the url N times a second until the
-   browser refuses and measures when it accepts again, a field to type into, and counters (typed / in
-   the field / in the url / refused). To be opened in Safari by the owner.
-3. **Open: what to do about the lost changes.** Options A to E below. To be decided after looking at
-   the demo in a real Safari.
+Tests. Left over from "Safari: changes lost after 100 changes of the url in 10 seconds", which is solved.
 
 ### Issue
 
-Safari (and every browser on iPhone / iPad: they all use its engine) refuses
-`history.replaceState` / `pushState` after 100 calls within 10 seconds. The library changes the url
-once for every change of a value, so once for every typed character.
-
-Measured with the demo page in WebKit (Playwright), 260 characters typed as fast as possible:
+The Playwright tests run in Chromium only, and Chromium never refuses fast changes of the url. That
+is why the Safari limit was not noticed for so long, and it means the fix (`fastChanging: true`) is
+covered in CI only by unit tests with a simulated browser. It was verified in WebKit by hand:
 
 ```
-                      typed    in the field    in the url    refused    uncaught errors
-WebKit, React           260             100           100        160                  0
-WebKit, native JS       260             260           100        160                  0
-Chromium, both          260             260           260          0                  0
+a key held down for 7.5 seconds (230 characters), WebKit
+                     typed   in the field   in the state   in the address bar          refused
+React, as usual        230            100            100   100                         130 times
+React, fastChanging    230            230            230   100, and 230 seven s later    6 times
+native JS, as usual    230            230            100   100                         130 times
+native JS, fastChanging 230           230            230   100, and 230 seven s later    7 times
 ```
 
-Automatic test at 20 changes a second: refused at change number 101, 5.2 seconds after the start;
-accepted again 5 seconds later (so 10 seconds after the first change of the series).
+### Solution
 
-- In React the field is controlled by the url, so every character after the 100th disappears.
-- In native JS the field keeps the text, the url stops following: a reload or a copied link has old text.
-
-The limit is 10 changes per second sustained. Normal typing (3 to 7 per second) does not reach it;
-8 per second for 15 seconds was fine. It is reached by:
-
-| What                                               | Changes per second | Reaches the limit        |
-| -------------------------------------------------- | ------------------ | ------------------------ |
-| normal typing                                      | 3 - 7              | no                       |
-| a fast typist in a burst                           | 10 - 12            | only if kept up for 10 s |
-| a key held down (delete, arrows in a number field) | about 30           | after about 3 seconds    |
-| slider, drag, scroll, `mousemove` bound to a param | 60                 | in under 2 seconds       |
-| `setParam` in a loop                               | unlimited          | at once                  |
-| paste                                              | 1                  | no                       |
-
-The allowance is one for the whole page: all fields, and a router doing its own history calls, share it.
-
-### The fact every option has to deal with
-
-Any option which **delays** a write (throttle, debounce, retry) leaves the address bar behind for a
-moment. The address bar is the state. What happens in that moment depends on how the field is bound.
-Measured with a throwaway test: a write delayed by 150 ms where each new call replaces the waiting
-one (last wins), "abc" typed with 30 ms between keys:
-
-```
-React field bound as                  field after each key      field at the end    url at the end
-value={params.text} (controlled)      "", "", ""                "c"                 ?t=c
-defaultValue={params.text}            "a", "ab", "abc"          "abc"               ?t=abc
-```
-
-- A **controlled** field is put back to `params.text` by React after every change event. The url has
-  not changed yet, so that is the old text: the typed character is removed at once, and the next key
-  is added to the old text. This happens on every key, it needs no other update to trigger it.
-  All React demos and the examples in `SKILL.md` are written this way.
-- An **uncontrolled** field (`defaultValue`) and a field of a native JS page are owned by the browser:
-  the delay does not hurt them. One smaller trap remains for them: code which refills the field from
-  the url (the `render()` of the native JS demos) would put old text back when something else changes
-  the url during the delay; "flush the waiting write before any other write" closes it.
-
-So a delayed write is safe for controlled React fields only if reads can see the waiting value.
-
-### Options
-
-**A. Leave it: catch the error and document (this is the state today).**
-
-Nothing more in the library. `SKILL.md` gets a rule: do not bind anything which changes faster than
-10 times a second (slider, drag, scroll) directly to a param; debounce it in the component, and
-expect that holding a key in a text field can lose characters in Safari.
-
-- For: no new code, no new state, nothing to go wrong.
-- Against: characters can be lost silently in one browser family, and it will not be seen when testing in Chrome.
-
-**B. Throttle every write, for every browser, with the waiting value readable.**
-
-One throttle in `navigate` for the whole page (first change at once, a burst spaced to one write per
-~120 ms). The query string waiting to be written is kept in one variable and everything reads
-`pending ?? window.location.search`.
-
-- For: nothing is ever lost, in any browser, with any kind of field; the author does not have to
-  remember anything; one code path tested everywhere; Safari never even throws.
-- Against: one more remembered value in the library (the kind of thing which looks great until its
-  first bug); the address bar is up to ~120 ms behind during a burst, so code reading
-  `window.location` directly has to use the library's `getSearch()`; rules needed for `push`,
-  back / forward and leaving the page.
-- Not for Safari only: recognising Safari means reading the user agent, and a path used in one
-  browser is tested in one browser.
-
-**C. Write through, and only when the browser refuses keep the value and retry.**
-
-Like B, but the waiting value exists only after a refusal; until then every change is written at once.
-
-- For: the address bar is exact until the limit is really hit.
-- Against: needs the same readable waiting value as B; depends on the browser throwing (a browser
-  which silently ignores the call would not be noticed); Safari shows its error every time.
-
-**D. Throttle per param, opt-in, declared in the config (the owner's idea).**
-
-```ts
-text: { default: "", key: "t", throttle: 150, encode: (v) => v, decode: (v) => v },
-```
-
-Only params declared with `throttle` are delayed: each new change replaces the waiting one, the last
-one is written when the time has passed. No param without the option behaves differently from today.
-
-The waiting write has to be stopped or flushed at these moments, all of which already have a place in the code:
-
-- the component which uses it goes away: the store already knows when its last listener is gone
-  (React unsubscribes on unmount). Write the waiting value at once if the path of the page is the
-  same; drop it if the user went to another route (it would land in the url of the wrong page);
-- back / forward, and a url changed by other code: all of it arrives through one function,
-  `onLocationChange` in `core/locationStore.ts`. Drop the waiting value there;
-- any immediate write (another param, `history: "push"`): flush the waiting value first, in the same change of the url.
-
-- For: no change for existing params; the new behaviour exists only where it was asked for; no cache
-  of the whole state.
-- Against: opt-in, so forgetting it leaves the bug; and because of "the fact" above it works as it is
-  only for native JS pages and uncontrolled React fields. For a controlled React field one of these
-  has to be added:
-  1. bind throttled params with `defaultValue` (then the field does not follow the back button or a
-     reset unless it is given a `key` which changes);
-  2. keep the text in the component's own `useState` and send it to the url through the throttle (a
-     copy, but in the application, not in the library);
-  3. let the library return the waiting value from `params` (which is B's variable, scoped to one param).
-
-**E. A helper outside of the library.**
-
-A small `useThrottledParam(value, setParam, ms)` hook shipped next to the library (or as a recipe in
-`SKILL.md`): local state for the field + a delayed `setParam`, with the cancel rules of D. The core
-and the store stay exactly as they are.
-
-- For: zero risk for the library; it is option D2 packaged.
-- Against: the author has to know to use it; native JS pages need their own few lines.
-
-### Comparison
-
-|                                             | A        | B                  | C                    | D                                   | E                           |
-| ------------------------------------------- | -------- | ------------------ | -------------------- | ----------------------------------- | --------------------------- |
-| characters can still be lost in Safari      | yes      | no                 | no                   | where not opted in                  | where not used              |
-| new remembered value inside the library     | no       | yes, one           | yes, one             | only with D3                        | no                          |
-| works with controlled React fields as it is | -        | yes                | yes                  | no (needs D1, D2 or D3)             | yes                         |
-| author has to remember something            | the rule | no                 | no                   | `throttle` per param                | the helper                  |
-| address bar can be behind                   | never    | ~120 ms in a burst | only after a refusal | the throttle time, for those params | the delay, for those fields |
-| changes existing behaviour                  | no       | timing only        | no                   | no                                  | no                          |
-
-### How to decide
-
-Open `demo/react/history-limit.html` and `demo/vanilla/history-limit.html` in Safari, run the
-automatic test at 20 a second, then type normally, then hold a key down. If normal typing never loses
-anything and only the held key does, A (perhaps with E as a recipe) may be enough for form-like
-state. If it is easy to hit in real use, B is the only option which needs nothing from the author.
-
-Whatever is chosen: add WebKit as a second project in `playwright.config.ts` (and to
-`playwright install` in `.github/workflows/tests.yml`), so the behaviour in Safari's engine is tested
-in CI. Today the browser tests run in Chromium only, which is why this went unnoticed.
+- Add a second project to `playwright.config.ts`: `{ name: "webkit", use: devices["Desktop Safari"] }`,
+  and `webkit` to `playwright install` in `.github/workflows/tests.yml`.
+- Add the measurement above as a test of the "History limit demo", run only in the WebKit project:
+  hold a key for 7 seconds in the tab with `fastChanging: true` and expect typed = in the field = in the
+  state, and "in the address bar" equal to them a few seconds later; in the tab without it expect the loss.
+- Cost: the whole suite runs twice (about 15 seconds more locally), CI downloads one more browser.
 
 ---
 

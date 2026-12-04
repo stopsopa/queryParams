@@ -142,6 +142,14 @@ function createQueryParams(config, keyFn, options = {}) {
     }
     return inConfigOrder(next, ctx);
   }
+  function fastChanging(before, after, ctx) {
+    const from = extractSearchParams(before);
+    const to = extractSearchParams(after);
+    return names.some((name) => {
+      const key = urlKey(name, ctx);
+      return config[name].fastChanging === true && from.get(key) !== to.get(key);
+    });
+  }
   function historyMode(before, after, ctx) {
     const from = extractSearchParams(before);
     const to = extractSearchParams(after);
@@ -164,6 +172,7 @@ function createQueryParams(config, keyFn, options = {}) {
     diff,
     apply,
     historyMode,
+    fastChanging,
     location: options.location
   };
 }

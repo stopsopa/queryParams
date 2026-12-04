@@ -2,7 +2,13 @@
 import { extractSearchParams, stringifySearchParams } from "./queryParams.js";
 const EVENT = "queryparams:change";
 const hasWindow = () => typeof window !== "undefined";
-const currentSearch = () => hasWindow() ? window.location.search : "";
+const effective = () => {
+  if (!hasWindow()) {
+    return { pathname: "", search: "", hash: "", href: "" };
+  }
+  return waitingUrl === null ? window.location : new URL(waitingUrl, window.location.href);
+};
+const currentSearch = () => effective().search;
 function notify() {
   window.dispatchEvent(new Event(EVENT));
 }
@@ -15,12 +21,12 @@ function onLocationChange(listener) {
     return () => {
     };
   }
-  let last = window.location.href;
+  let last = effective().href;
   const once = () => {
-    if (window.location.href === last) {
+    if (effective().href === last) {
       return;
     }
-    last = window.location.href;
+    last = effective().href;
     listener();
   };
   const navigation = window.navigation;
@@ -41,45 +47,144 @@ function onWriteRefused(listener) {
   refusedListeners.add(listener);
   return () => refusedListeners.delete(listener);
 }
-function writeUrl(url, history) {
+const RETRY_EVERY = 1e3;
+const HOLD_AFTER_REFUSAL = 1e4;
+let waitingUrl = null;
+let waitingSince = "";
+let holdUntil = 0;
+let retryTimer = null;
+const waitingOwners = /* @__PURE__ */ new Set();
+function isWaitingToWrite() {
+  return waitingUrl !== null;
+}
+const addressBarChangedByOthers = () => {
+  if (waitingUrl !== null && window.location.href !== waitingSince) {
+    dropWaiting();
+  }
+};
+function watchAddressBar(on) {
+  const navigation = window.navigation;
+  const method = on ? "addEventListener" : "removeEventListener";
+  window[method]("popstate", addressBarChangedByOthers);
+  window[method]("hashchange", addressBarChangedByOthers);
+  navigation?.[method]("currententrychange", addressBarChangedByOthers);
+}
+function stopWaiting() {
+  waitingUrl = null;
+  waitingOwners.clear();
+  if (retryTimer !== null) {
+    clearTimeout(retryTimer);
+    retryTimer = null;
+  }
+  watchAddressBar(false);
+}
+function dropWaiting() {
+  if (waitingUrl === null) {
+    return;
+  }
+  stopWaiting();
+  notify();
+}
+function startWaiting(url, owner) {
+  if (waitingUrl === null) {
+    waitingSince = window.location.href;
+    watchAddressBar(true);
+  }
+  waitingUrl = url;
+  if (owner !== void 0) {
+    waitingOwners.add(owner);
+  }
+  if (retryTimer === null) {
+    retryTimer = setTimeout(retry, RETRY_EVERY);
+  }
+  notify();
+}
+function retry() {
+  retryTimer = null;
+  if (waitingUrl === null) {
+    return;
+  }
+  if (window.location.href !== waitingSince) {
+    dropWaiting();
+    return;
+  }
+  if (attempt(waitingUrl, "replace")) {
+    stopWaiting();
+  } else {
+    retryTimer = setTimeout(retry, RETRY_EVERY);
+  }
+}
+function releaseWaiting(owner) {
+  if (waitingOwners.has(owner)) {
+    dropWaiting();
+  }
+}
+function attempt(url, history) {
   try {
     if (history === "push") {
       window.history.pushState(window.history.state, "", url);
     } else {
       window.history.replaceState(window.history.state, "", url);
     }
+    return true;
   } catch (error) {
+    holdUntil = Date.now() + HOLD_AFTER_REFUSAL;
     refusedListeners.forEach((listener) => listener(error, url));
     if (!refusedWarned) {
       refusedWarned = true;
       console.warn(
-        "queryparams: the browser refused to change the url (too many changes in a short time?) - this and following writes are lost until it accepts them again. See onWriteRefused() in core/locationStore.ts.",
+        "queryparams: the browser refused to change the url (too many changes in a short time?). Changes of params defined with fastChanging: true are kept and written later, other changes are lost until the browser accepts again. See onWriteRefused() in core/locationStore.ts.",
         error
       );
     }
     return false;
   }
-  notify();
-  return true;
+}
+function writeUrl(url, history, options = {}) {
+  if (waitingUrl !== null && window.location.href !== waitingSince) {
+    stopWaiting();
+  }
+  const mayWait = options.hold === true || waitingUrl !== null;
+  if (history === "replace" && mayWait && Date.now() < holdUntil) {
+    startWaiting(url, options.owner);
+    return true;
+  }
+  if (attempt(url, history)) {
+    if (waitingUrl !== null) {
+      stopWaiting();
+    }
+    notify();
+    return true;
+  }
+  if (mayWait) {
+    startWaiting(url, options.owner);
+    return true;
+  }
+  return false;
 }
 const browserLocation = {
   getSearch: currentSearch,
-  setSearch: (search, history) => navigate(search, history),
+  setSearch(search, history, options) {
+    const query = search.replace(/^\?/, "");
+    writeUrl(window.location.pathname + (query ? `?${query}` : "") + window.location.hash, history, options);
+  },
+  release: releaseWaiting,
   subscribe: onLocationChange
 };
 function createHashLocation() {
   const split = () => {
-    const hash = hasWindow() ? window.location.hash : "";
+    const hash = effective().hash;
     const at = hash.indexOf("?");
     return at === -1 ? [hash, ""] : [hash.slice(0, at), hash.slice(at)];
   };
   return {
     getSearch: () => split()[1],
-    setSearch(search, history) {
+    setSearch(search, history, options) {
       const query = search.replace(/^\?/, "");
       const path = split()[0] || "#";
-      writeUrl(window.location.pathname + window.location.search + path + (query ? `?${query}` : ""), history);
+      writeUrl(window.location.pathname + window.location.search + path + (query ? `?${query}` : ""), history, options);
     },
+    release: releaseWaiting,
     subscribe: onLocationChange
   };
 }
@@ -121,15 +226,16 @@ function createLocationStore(queryParams, ...ctxArg) {
     }
     return snapshot.params;
   }
-  function write(next, current, history = "replace") {
+  const owner = {};
+  function write(next, current, history = "replace", hold = false) {
     if (next.toString() !== current.toString()) {
-      location.setSearch(stringifySearchParams(next), history);
+      location.setSearch(stringifySearchParams(next), history, { hold, owner });
     }
   }
   function setParams(updates) {
     const current = extractSearchParams(currentSearch2());
     const next = qp.apply(current, updates, ctx);
-    write(next, current, qp.historyMode(current, next, ctx));
+    write(next, current, qp.historyMode(current, next, ctx), qp.fastChanging(current, next, ctx));
   }
   let off = null;
   let lastKey = "";
@@ -152,6 +258,7 @@ function createLocationStore(queryParams, ...ctxArg) {
       if (listeners.size === 0 && off) {
         off();
         off = null;
+        location.release?.(owner);
       }
     };
   }
@@ -170,6 +277,7 @@ function createLocationStore(queryParams, ...ctxArg) {
       off?.();
       off = null;
       listeners.clear();
+      location.release?.(owner);
     }
   };
 }
@@ -178,6 +286,7 @@ export {
   createHashLocation,
   createLocationStore,
   createMemoryLocation,
+  isWaitingToWrite,
   navigate,
   notify,
   onLocationChange,

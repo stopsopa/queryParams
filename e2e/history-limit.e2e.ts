@@ -1,61 +1,99 @@
 import { test, expect } from "@playwright/test";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 import { flavours, expectQuery, editorValue } from "./lib.ts";
 
 /**
- * The page exists to be opened in Safari by a human (see the boxes on the top of it).
- * Here, in Chromium, only that it works: Chromium does not refuse fast changes of the url.
+ * The page exists to be opened in Safari by a human (see the boxes in its first tab).
+ * Here, in Chromium, only that it works: Chromium does not refuse fast changes of the url,
+ * so both demos (as usual / with fastChanging: true) behave the same.
  */
-const stats = async (page: Page) => JSON.parse((await editorValue(page.getByTestId("stats"))) || "null");
+const stats = async (demo: Locator) => JSON.parse((await editorValue(demo.getByTestId("stats"))) || "null");
+
+const demos = [
+  { mode: "normal", tab: "1", text: "t", counter: "n" },
+  { mode: "fast", tab: "2", text: "f", counter: "m" },
+] as const;
 
 for (const flavour of flavours) {
   const url = `./demo/${flavour}/history-limit.html`;
 
   test.describe(`History limit demo [${flavour}]`, () => {
-    test("first tab explains the problem and how to use the page, the demo is in the second tab", async ({ page }) => {
+    test("first tab explains, the demos are in the other tabs, the open tab is in the url", async ({ page }) => {
       await page.goto(url);
       await expect(page.getByRole("heading", { level: 1 })).toHaveText("History limit demo");
       await expect(page.locator("alert-box")).toHaveCount(2);
-      await expect(page.locator('alert-box[type="warning"]')).toBeVisible();
-      await expect(page.getByTestId("text")).toBeHidden();
+      await expect(page.locator('alert-box[type="warning"]')).toContainText("100 changes in 10 seconds");
+      await expect(page.locator('alert-box[type="important"]')).toContainText("fastChanging");
+      await expect(page.getByTestId("demo-normal").getByTestId("text")).toBeHidden();
 
       await page.getByTestId("tab-1").click();
       await expectQuery(page, { tab: "1" });
-      await expect(page.getByTestId("text")).toBeVisible();
+      await expect(page.getByTestId("demo-normal").getByTestId("text")).toBeVisible();
       await expect(page.locator('alert-box[type="warning"]')).toBeHidden();
 
+      await page.getByTestId("tab-2").click();
+      await expectQuery(page, { tab: "2" });
+      await expect(page.getByTestId("demo-fast").getByTestId("text")).toBeVisible();
+      await expect(page.getByTestId("demo-normal").getByTestId("text")).toBeHidden();
+
+      await page.goBack();
+      await expect(page.getByTestId("demo-normal").getByTestId("text")).toBeVisible();
       await page.goBack();
       await expect(page.locator('alert-box[type="warning"]')).toBeVisible();
-      await expect(page.locator('alert-box[type="warning"]')).toContainText("100 changes in 10 seconds");
-      await expect(page.locator('alert-box[type="important"]')).toContainText("Safari");
     });
 
-    test("typing: every character goes to the url, the three numbers agree", async ({ page }) => {
-      await page.goto(`${url}?tab=1`);
-      await page.getByTestId("text").pressSequentially("hello");
-      await expectQuery(page, { tab: "1", t: "hello" });
-      await expect
-        .poll(async () => (await stats(page))?.typing)
-        .toEqual({ "characters typed (input events)": 5, "characters in the field": 5, "characters in the url": 5 });
-      expect((await stats(page))["the browser refused to change the url"]).toBe("0 times");
-    });
+    for (const { mode, tab, text, counter } of demos) {
+      const demo = (page: Page) => page.getByTestId(`demo-${mode}`);
 
-    test("automatic test changes the url until stopped", async ({ page }) => {
-      await page.goto(`${url}?tab=1`);
-      await page.getByTestId("rate").selectOption("50");
-      await page.getByTestId("auto-start").click();
-      await expect
-        .poll(async () => (await stats(page))["automatic test"]["changes of the url so far"])
-        .toBeGreaterThan(20);
-      await page.getByTestId("auto-stop").click();
-      await expect.poll(async () => (await stats(page))["automatic test"].status).toBe("stopped");
+      test(`${mode}: typing goes to the url, all four numbers agree`, async ({ page }) => {
+        await page.goto(`${url}?tab=${tab}`);
+        await demo(page).getByTestId("text").pressSequentially("hello");
+        await expectQuery(page, { tab, [text]: "hello" });
+        await expect
+          .poll(async () => (await stats(demo(page)))?.typing)
+          .toEqual({
+            "characters typed (input events)": 5,
+            "characters in the field": 5,
+            "characters in the state (the library)": 5,
+            "characters in the address bar": 5,
+          });
+        const numbers = await stats(demo(page));
+        expect(numbers["the browser refused to change the url"]).toBe("0 times");
+        expect(numbers["the library keeps a change to write it later"]).toBe("no");
+      });
 
-      const after = await stats(page);
-      expect(Number(new URL(page.url()).searchParams.get("n"))).toBe(
-        after["automatic test"]["changes of the url so far"],
-      );
-      expect(after["automatic test"]["first refused change"]).toBe("none yet");
-    });
+      test(`${mode}: automatic test calls setParam until stopped`, async ({ page }) => {
+        await page.goto(`${url}?tab=${tab}`);
+        await demo(page).getByTestId("rate").selectOption("50");
+        await demo(page).getByTestId("auto-start").click();
+        await expect
+          .poll(async () => (await stats(demo(page)))["automatic test"]["calls of setParam so far"])
+          .toBeGreaterThan(20);
+        await demo(page).getByTestId("auto-stop").click();
+        await expect.poll(async () => (await stats(demo(page)))["automatic test"].status).toBe("stopped");
+
+        const after = (await stats(demo(page)))["automatic test"];
+        expect(Number(new URL(page.url()).searchParams.get(counter))).toBe(after["calls of setParam so far"]);
+        expect(after["counter in the state (the library)"]).toBe(after["calls of setParam so far"]);
+        expect(after["first refused change"]).toBe("none yet");
+      });
+
+      test(`${mode}: the declaration is in a tab next to the numbers`, async ({ page }) => {
+        await page.goto(`${url}?tab=${tab}`);
+        await expect(demo(page).getByTestId("stats")).toBeVisible();
+        await demo(page).getByTestId("declaration-tab").click();
+        await expect(demo(page).getByTestId("declaration")).toBeVisible();
+        await expect(demo(page).getByTestId("stats")).toBeHidden();
+
+        const code = await editorValue(demo(page).getByTestId("declaration"));
+        expect(code).toContain(flavour === "react" ? "createUseQueryParams({" : "createLocationStore(qp)");
+        expect(code).toContain(`key: "${text}"`);
+        expect(code.includes("fastChanging: true")).toBe(mode === "fast");
+
+        // a nested tab does not change the tab of the page kept in the url
+        await expectQuery(page, { tab });
+      });
+    }
   });
 }

@@ -40,6 +40,7 @@
       <div data-buttons>
         <span data-testid="tab-0">1. What is this about</span>
         <span data-testid="tab-1">2. The demo</span>
+        <span data-testid="tab-2">3. The demo with fastChanging: true</span>
       </div>
       <div data-tabs>
         <div>
@@ -88,34 +89,45 @@
               </li>
               <li>
                 <strong>By hand.</strong> Click into the text field and type as fast as you can, or simply hold one key
-                down for 5 seconds. Then compare the three numbers under "typing": characters typed, characters in the
-                field, characters in the url. When they differ, something was lost.
+                down for 5 seconds. Then compare the four numbers under "typing": characters typed, in the field, in the
+                state and in the address bar. When they differ, something was lost.
               </li>
               <li>
                 The first line of the numbers, "this page was loaded", tells a real reload of the page from the field
                 just being put back to the old text: a reload changes the time and the count.
               </li>
               <li>Look at "the browser refused to change the url" and "last error", and at the url bar on the top.</li>
+              <li>
+                <strong>The fix.</strong> Open the tab "3. The demo with fastChanging: true" and do the same things
+                again. The browser still refuses (the counter of refusals grows), but nothing is lost: characters typed,
+                in the field and in the state stay equal. Only "in the address bar" is behind, for a few seconds, and
+                then catches up on its own. "the library keeps a change to write it later" says YES during that time.
+              </li>
+              <li>
+                Next to the numbers there is a tab "declaration" with the code of the demo. The two demos differ by one
+                line.
+              </li>
               <li>Do the same in the other flavour of this page (link above) and compare what gets lost.</li>
             </ol>
             <p>"reset" reloads the page without the text. A reload does not give a new allowance: wait 10 seconds.</p>
           </alert-box>
         </div>
-        <div>
+        <div data-testid="demo-normal">
+          <p>The params are defined as usual. A change refused by the browser is lost.</p>
           <div class="qp-item">
-            <form class="gcp-css qp-form">
+            <form class="gcp-css qp-form" data-demo="normal">
               <h2>Automatic test</h2>
               <div class="input-wrapper">
-                <select id="rate" data-testid="rate">
+                <select id="rate-normal" data-testid="rate">
                   <option value=""></option>
-                  <option value="5">5 changes of the url per second</option>
-                  <option value="9">9 changes of the url per second</option>
-                  <option value="12">12 changes of the url per second</option>
-                  <option value="20" selected>20 changes of the url per second</option>
-                  <option value="50">50 changes of the url per second</option>
-                  <option value="100">100 changes of the url per second</option>
+                  <option value="5">5 calls of setParam per second</option>
+                  <option value="9">9 calls of setParam per second</option>
+                  <option value="12">12 calls of setParam per second</option>
+                  <option value="20" selected>20 calls of setParam per second</option>
+                  <option value="50">50 calls of setParam per second</option>
+                  <option value="100">100 calls of setParam per second</option>
                 </select>
-                <label for="rate">Speed</label>
+                <label for="rate-normal">Speed</label>
               </div>
               <div class="qp-toolbar">
                 <button type="button" data-testid="auto-start">Start</button>
@@ -126,18 +138,89 @@
               <div class="input-wrapper">
                 <!-- rows = the smallest height. It grows with its content: textareaResize.js, see data-textareaautoresize -->
                 <textarea
-                  id="text"
+                  id="text-normal"
                   placeholder=" "
                   rows="5"
                   data-testid="text"
-                  data-textareaautoresize="history-limit-text"
+                  data-textareaautoresize="history-limit-text-normal"
                 ></textarea>
-                <label for="text">Type fast, or hold a key down</label>
-                <div class="helper-text">every character is one change of the url (?t=...)</div>
+                <label for="text-normal">Type fast, or hold a key down</label>
+                <div class="helper-text">every character is one call of setParam (?t=...)</div>
               </div>
             </form>
 
-            <ace-editor class="qp-dump" lang="json" readonly data-testid="stats"></ace-editor>
+            <!-- nested tabs: the numbers / the code behind this tab -->
+            <div data-vanilla-tabs class="qp-dump">
+              <div data-buttons>
+                <span data-testid="numbers-tab">numbers</span>
+                <span data-testid="declaration-tab">declaration</span>
+              </div>
+              <div data-tabs>
+                <div>
+                  <ace-editor lang="json" readonly data-testid="stats"></ace-editor>
+                </div>
+                <div>
+                  <ace-editor lang="javascript" readonly data-testid="declaration"></ace-editor>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div data-testid="demo-fast">
+          <p>
+            The same, but both params are defined with <code>fastChanging: true</code>. A change refused by the browser
+            is kept by the library and written to the url a moment later: nothing is lost.
+          </p>
+          <div class="qp-item">
+            <form class="gcp-css qp-form" data-demo="fast">
+              <h2>Automatic test</h2>
+              <div class="input-wrapper">
+                <select id="rate-fast" data-testid="rate">
+                  <option value=""></option>
+                  <option value="5">5 calls of setParam per second</option>
+                  <option value="9">9 calls of setParam per second</option>
+                  <option value="12">12 calls of setParam per second</option>
+                  <option value="20" selected>20 calls of setParam per second</option>
+                  <option value="50">50 calls of setParam per second</option>
+                  <option value="100">100 calls of setParam per second</option>
+                </select>
+                <label for="rate-fast">Speed</label>
+              </div>
+              <div class="qp-toolbar">
+                <button type="button" data-testid="auto-start">Start</button>
+                <button type="button" class="secondary" data-testid="auto-stop">Stop</button>
+              </div>
+
+              <h2>By hand</h2>
+              <div class="input-wrapper">
+                <!-- rows = the smallest height. It grows with its content: textareaResize.js, see data-textareaautoresize -->
+                <textarea
+                  id="text-fast"
+                  placeholder=" "
+                  rows="5"
+                  data-testid="text"
+                  data-textareaautoresize="history-limit-text-fast"
+                ></textarea>
+                <label for="text-fast">Type fast, or hold a key down</label>
+                <div class="helper-text">every character is one call of setParam (?f=...)</div>
+              </div>
+            </form>
+
+            <!-- nested tabs: the numbers / the code behind this tab -->
+            <div data-vanilla-tabs class="qp-dump">
+              <div data-buttons>
+                <span data-testid="numbers-tab">numbers</span>
+                <span data-testid="declaration-tab">declaration</span>
+              </div>
+              <div data-tabs>
+                <div>
+                  <ace-editor lang="json" readonly data-testid="stats"></ace-editor>
+                </div>
+                <div>
+                  <ace-editor lang="javascript" readonly data-testid="declaration"></ace-editor>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </div>

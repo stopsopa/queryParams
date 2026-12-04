@@ -53,6 +53,21 @@ export type ParamDef<T> = {
    * When one setParams() changes several params, one "push" among them is enough for a new entry.
    */
   history?: "replace" | "push";
+  /**
+   * Declare it for a value which can change many times a second: a text field (a key held down),
+   * a slider, a position while dragging.
+   *
+   * Why: browsers limit how often a page may change its url. Safari (and every browser on
+   * iPhone / iPad) refuses everything above 100 changes in 10 seconds. A refused change of a
+   * normal param is lost. A refused change of a fastChanging param is NOT lost: the library keeps
+   * the value itself, everything reading the state gets it at once, and the url is written a
+   * moment later, when the browser accepts again.
+   *
+   * It is adaptive: nothing is different until a browser actually refuses. In a browser which
+   * never refuses (Chromium) the flag does nothing at all. See "A write refused by the browser"
+   * in core/locationStore.ts for the details and for when a waiting value is dropped.
+   */
+  fastChanging?: boolean;
 };
 
 /** C: names of the params with the types of their values, e.g. { text: string; open: boolean } */
@@ -272,6 +287,8 @@ export type QueryParams<C, Ctx = undefined> = {
    * history: "push", otherwise "replace". Used by whatever writes the url (core/locationStore.ts).
    */
   historyMode: (before: SearchInput, after: SearchInput, ...ctx: CtxArg<Ctx>) => "replace" | "push";
+  /** true when going from the url "before" to the url "after" changes a param defined with fastChanging: true */
+  fastChanging: (before: SearchInput, after: SearchInput, ...ctx: CtxArg<Ctx>) => boolean;
   /** "location" given in the options of the factory (undefined = the address bar of the browser) */
   location: QueryLocation | undefined;
 };
@@ -289,8 +306,14 @@ export type QueryParams<C, Ctx = undefined> = {
 export type QueryLocation = {
   /** current query string: "?a=b" or "" */
   getSearch: () => string;
-  /** writes the query string ("a=b", without "?"). history: replace the current entry or add a new one */
-  setSearch: (search: string, history: "replace" | "push") => void;
+  /**
+   * Writes the query string ("a=b", without "?"). history: replace the current entry or add a new one.
+   * options.hold: a fastChanging param changed - when the change is refused it may be kept and written later.
+   * options.owner: who asked (a store), for release() below. Both can be ignored by a location which never refuses.
+   */
+  setSearch: (search: string, history: "replace" | "push", options?: { hold?: boolean; owner?: unknown }) => void;
+  /** optional: owner is going away (component unmounted) - drop what is kept for it and not written yet */
+  release?: (owner: unknown) => void;
   /** listener has to be called after every change, also after own setSearch(). Returns unsubscribe */
   subscribe: (listener: () => void) => () => void;
 };
@@ -473,6 +496,15 @@ export function createQueryParams<C extends Record<string, unknown>, Ctx = undef
     return inConfigOrder(next, ctx);
   }
 
+  function fastChanging(before: SearchInput, after: SearchInput, ctx: Ctx): boolean {
+    const from = extractSearchParams(before);
+    const to = extractSearchParams(after);
+    return names.some((name) => {
+      const key = urlKey(name, ctx);
+      return config[name].fastChanging === true && from.get(key) !== to.get(key);
+    });
+  }
+
   function historyMode(before: SearchInput, after: SearchInput, ctx: Ctx): "replace" | "push" {
     const from = extractSearchParams(before);
     const to = extractSearchParams(after);
@@ -497,6 +529,7 @@ export function createQueryParams<C extends Record<string, unknown>, Ctx = undef
     diff,
     apply,
     historyMode,
+    fastChanging,
     location: options.location,
   } as unknown as QueryParams<C, Ctx>;
 }
